@@ -5,7 +5,13 @@ function channel(value: number) {
 
 export function luminance(hex: string) {
   const clean = hex.replace("#", "");
-  const expanded = clean.length === 3 ? clean.split("").map((part) => part + part).join("") : clean;
+  const expanded =
+    clean.length === 3
+      ? clean
+          .split("")
+          .map((part) => part + part)
+          .join("")
+      : clean;
   if (!/^[\da-f]{6}$/i.test(expanded)) return 0;
   const r = channel(Number.parseInt(expanded.slice(0, 2), 16));
   const g = channel(Number.parseInt(expanded.slice(2, 4), 16));
@@ -30,5 +36,8 @@ export function readableContrast(background: string) {
 export function fixContrast(foreground: string, background: string) {
   if (passesAA(foreground, background)) return foreground;
   const candidates = ["#111111", "#ffffff", "#171717", "#f8f8f8"];
-  return candidates.sort((a, b) => contrastRatio(b, background) - contrastRatio(a, background))[0] ?? "#111111";
+  return (
+    candidates.sort((a, b) => contrastRatio(b, background) - contrastRatio(a, background))[0] ??
+    "#111111"
+  );
 }

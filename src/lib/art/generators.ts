@@ -1,6 +1,11 @@
 import type { ArtDescriptor, BusinessType } from "@/types/store";
 
-const esc = (value: string) => value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[char] ?? char);
+const esc = (value: string) =>
+  value.replace(
+    /[&<>"']/g,
+    (char) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[char] ?? char,
+  );
 export const svgUrl = (svg: string) => `data:image/svg+xml,${encodeURIComponent(svg)}`;
 
 function illustration(kind: BusinessType, variant: number, a: string, b: string, c: string) {
@@ -74,7 +79,12 @@ function illustration(kind: BusinessType, variant: number, a: string, b: string,
 export function productArt(art: ArtDescriptor, width = 600, height = 600) {
   const [a, b, c] = art.colors;
   const id = `g${art.variant}${art.view}`;
-  const rotate = art.view === 1 ? "rotate(-7 200 210) translate(12 0)" : art.view === 2 ? "translate(-35 -30) scale(1.18)" : "";
+  const rotate =
+    art.view === 1
+      ? "rotate(-7 200 210) translate(12 0)"
+      : art.view === 2
+        ? "translate(-35 -30) scale(1.18)"
+        : "";
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="${width}" height="${height}"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${c}"/><stop offset="1" stop-color="${b}" stop-opacity=".55"/></linearGradient><filter id="n"><feTurbulence baseFrequency=".8" numOctaves="3" stitchTiles="stitch"/><feBlend mode="soft-light" in="SourceGraphic"/></filter></defs><rect width="400" height="400" fill="url(#${id})"/><circle cx="${70 + art.variant * 17}" cy="70" r="95" fill="${b}" opacity=".2"/><path d="M0 340 Q160 260 400 350V400H0Z" fill="${c}" opacity=".65"/><g transform="${rotate}">${illustration(art.kind, art.variant, a, b, c)}</g><rect width="400" height="400" opacity=".12" filter="url(#n)" fill="${a}"/></svg>`;
   return svgUrl(svg);
 }
@@ -94,16 +104,41 @@ export function monogramLogo(text: string, shape: string, primary: string, contr
     shield: `<path d="M60 5 108 22v42q0 38-48 52Q12 102 12 64V22Z" fill="${primary}"/>`,
     arch: `<path d="M8 112V58Q8 5 60 5t52 53v54Z" fill="${primary}"/>`,
   };
-  return svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">${shapes[shape] ?? shapes.circle}<text x="60" y="72" text-anchor="middle" font-family="Georgia,serif" font-weight="700" font-size="${safe.length > 2 ? 34 : 44}" fill="${contrast}">${safe}</text></svg>`);
+  return svgUrl(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">${shapes[shape] ?? shapes["circle"]}<text x="60" y="72" text-anchor="middle" font-family="Georgia,serif" font-weight="700" font-size="${safe.length > 2 ? 34 : 44}" fill="${contrast}">${safe}</text></svg>`,
+  );
 }
 
-export function wordmarkLogo(name: string, font: string, color: string, icon = "none", position = "left", tracking = 0) {
-  const symbols: Record<string, string> = { leaf: "✦", drop: "◆", gem: "◇", bag: "▣", bolt: "ϟ", flame: "♨", star: "★", crown: "♛", wave: "≈", mountain: "△", sun: "☀", heart: "♥" };
+export function wordmarkLogo(
+  name: string,
+  font: string,
+  color: string,
+  icon = "none",
+  position = "left",
+  tracking = 0,
+) {
+  const symbols: Record<string, string> = {
+    leaf: "✦",
+    drop: "◆",
+    gem: "◇",
+    bag: "▣",
+    bolt: "ϟ",
+    flame: "♨",
+    star: "★",
+    crown: "♛",
+    wave: "≈",
+    mountain: "△",
+    sun: "☀",
+    heart: "♥",
+  };
   const symbol = symbols[icon] ?? "";
   const label = esc(`${symbol ? `${symbol} ` : ""}${name}`);
   const safeName = esc(name);
-  const content = position === "top" && symbol
-    ? `<text x="250" y="50" text-anchor="middle" font-size="42" fill="${color}">${symbol}</text><text x="250" y="105" text-anchor="middle" font-family="${esc(font)}" font-weight="700" font-size="36" letter-spacing="${tracking}" fill="${color}">${safeName}</text>`
-    : `<text x="250" y="78" text-anchor="middle" font-family="${esc(font)}" font-weight="700" font-size="38" letter-spacing="${tracking}" fill="${color}">${label}</text>`;
-  return svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 130"><rect width="500" height="130" fill="none"/>${content}</svg>`);
+  const content =
+    position === "top" && symbol
+      ? `<text x="250" y="50" text-anchor="middle" font-size="42" fill="${color}">${symbol}</text><text x="250" y="105" text-anchor="middle" font-family="${esc(font)}" font-weight="700" font-size="36" letter-spacing="${tracking}" fill="${color}">${safeName}</text>`
+      : `<text x="250" y="78" text-anchor="middle" font-family="${esc(font)}" font-weight="700" font-size="38" letter-spacing="${tracking}" fill="${color}">${label}</text>`;
+  return svgUrl(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 130"><rect width="500" height="130" fill="none"/>${content}</svg>`,
+  );
 }

@@ -34,6 +34,8 @@ export interface ArtDescriptor {
   variant: number;
   view: number;
   colors: [string, string, string];
+  /** Optional uploaded image (data URL) that replaces the generated art. */
+  src?: string;
 }
 
 export interface Variant {
@@ -166,7 +168,15 @@ export type SectionId =
 
 export interface DesignConfig {
   seed: number;
-  stylePreset: "minimal" | "luxury" | "streetwear" | "organic" | "playful" | "brutalist" | "futuristic" | "vintage";
+  stylePreset:
+    | "minimal"
+    | "luxury"
+    | "streetwear"
+    | "organic"
+    | "playful"
+    | "brutalist"
+    | "futuristic"
+    | "vintage";
   palette: PaletteTokens;
   darkMode: "light" | "dark" | "both";
   typography: {
@@ -179,18 +189,41 @@ export interface DesignConfig {
     lineHeight: number;
     scale: "compact" | "balanced" | "airy";
   };
-  shape: { radius: number; border: "none" | "hairline" | "regular" | "thick" | "double"; shadow: ShadowStyle };
+  shape: {
+    radius: number;
+    border: "none" | "hairline" | "regular" | "thick" | "double";
+    shadow: ShadowStyle;
+  };
   layout: {
     density: "compact" | "comfortable" | "spacious" | "airy";
     container: "narrow" | "standard" | "wide" | "full";
     dividers: DividerStyle;
     grid: "uniform" | "masonry" | "featured" | "carousel";
   };
-  surface: { texture: "flat" | "grain" | "paper" | "mesh" | "dots"; imageShape: ImageShape; imageHover: ImageHover; icons: "line" | "solid" | "duotone" };
+  surface: {
+    texture: "flat" | "grain" | "paper" | "mesh" | "dots";
+    imageShape: ImageShape;
+    imageHover: ImageHover;
+    icons: "line" | "solid" | "duotone";
+  };
   motion: "none" | "subtle" | "expressive";
   components: {
-    button: { shape: "rect" | "rounded" | "pill" | "cut"; fill: "solid" | "outline" | "ghost" | "gradient" | "underline" | "offset3d"; size: "S" | "M" | "L"; hover: "lift" | "slide" | "glow" | "invert" | "none"; case: "normal" | "upper" };
-    productCard: { variant: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8; showRating: boolean; quickAdd: boolean; wishlist: boolean; badge: boolean; swatches: boolean; pricePosition: "below" | "overlay" | "beside" };
+    button: {
+      shape: "rect" | "rounded" | "pill" | "cut";
+      fill: "solid" | "outline" | "ghost" | "gradient" | "underline" | "offset3d";
+      size: "S" | "M" | "L";
+      hover: "lift" | "slide" | "glow" | "invert" | "none";
+      case: "normal" | "upper";
+    };
+    productCard: {
+      variant: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+      showRating: boolean;
+      quickAdd: boolean;
+      wishlist: boolean;
+      badge: boolean;
+      swatches: boolean;
+      pricePosition: "below" | "overlay" | "beside";
+    };
     input: "underline" | "outlined" | "filled" | "floating";
     badge: "rounded" | "square" | "ribbon" | "outlined";
     cart: "drawer" | "modal" | "page";

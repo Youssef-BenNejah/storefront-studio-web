@@ -10,6 +10,20 @@
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
 export default defineConfig({
+  vite: {
+    // Pre-bundle everything up front so the first dev load never re-optimizes mid-session.
+    optimizeDeps: {
+      include: [
+        "qrcode.react",
+        "jszip",
+        "file-saver",
+        "recharts",
+        "framer-motion",
+        "nanoid",
+        "zod",
+      ],
+    },
+  },
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this

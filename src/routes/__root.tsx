@@ -12,6 +12,9 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { seedDemoStores } from "@/lib/seed/demo";
+import { useStudioStore } from "../store/useStudioStore";
+import { Toaster } from "sonner";
 
 function NotFoundComponent() {
   return (
@@ -81,14 +84,20 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Lovable App" },
-      { name: "description", content: "Lovable Generated Project" },
-      { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Lovable App" },
-      { property: "og:description", content: "Lovable Generated Project" },
+      { title: "Storefront Studio — launch a store on your own domain" },
+      {
+        name: "description",
+        content:
+          "Generate a complete e-commerce website and admin dashboard on your own domain, from one creation form.",
+      },
+      { name: "author", content: "Storefront Studio" },
+      { property: "og:title", content: "Storefront Studio" },
+      {
+        property: "og:description",
+        content: "Generate a complete store and admin dashboard on your own domain.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@Lovable" },
     ],
     links: [
       {
@@ -120,11 +129,15 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  useEffect(() => {
+    void Promise.resolve(useStudioStore.persist.rehydrate()).then(() => seedDemoStores());
+  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
+      <Toaster position="bottom-right" />
     </QueryClientProvider>
   );
 }

@@ -10,33 +10,113 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as CreateRouteImport } from './routes/create'
+import { Route as StoresRouteImport } from './routes/stores'
+import { Route as CreateDoneIdRouteImport } from './routes/create.done.$id'
+import { Route as CreateProvisioningIdRouteImport } from './routes/create.provisioning.$id'
+import { Route as SiteStoreIdIndexRouteImport } from './routes/site.$storeId.index'
+import { Route as SiteStoreIdSplatRouteImport } from './routes/site.$storeId.$'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CreateRoute = CreateRouteImport.update({
+  id: '/create',
+  path: '/create',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StoresRoute = StoresRouteImport.update({
+  id: '/stores',
+  path: '/stores',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CreateDoneIdRoute = CreateDoneIdRouteImport.update({
+  id: '/done/$id',
+  path: '/done/$id',
+  getParentRoute: () => CreateRoute,
+} as any)
+const CreateProvisioningIdRoute = CreateProvisioningIdRouteImport.update({
+  id: '/provisioning/$id',
+  path: '/provisioning/$id',
+  getParentRoute: () => CreateRoute,
+} as any)
+const SiteStoreIdIndexRoute = SiteStoreIdIndexRouteImport.update({
+  id: '/site/$storeId/',
+  path: '/site/$storeId/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SiteStoreIdSplatRoute = SiteStoreIdSplatRouteImport.update({
+  id: '/site/$storeId/$',
+  path: '/site/$storeId/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/create': typeof CreateRouteWithChildren
+  '/stores': typeof StoresRoute
+  '/create/done/$id': typeof CreateDoneIdRoute
+  '/create/provisioning/$id': typeof CreateProvisioningIdRoute
+  '/site/$storeId/$': typeof SiteStoreIdSplatRoute
+  '/site/$storeId/': typeof SiteStoreIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/create': typeof CreateRouteWithChildren
+  '/stores': typeof StoresRoute
+  '/create/done/$id': typeof CreateDoneIdRoute
+  '/create/provisioning/$id': typeof CreateProvisioningIdRoute
+  '/site/$storeId/$': typeof SiteStoreIdSplatRoute
+  '/site/$storeId': typeof SiteStoreIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/create': typeof CreateRouteWithChildren
+  '/stores': typeof StoresRoute
+  '/create/done/$id': typeof CreateDoneIdRoute
+  '/create/provisioning/$id': typeof CreateProvisioningIdRoute
+  '/site/$storeId/$': typeof SiteStoreIdSplatRoute
+  '/site/$storeId/': typeof SiteStoreIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/create'
+    | '/stores'
+    | '/create/done/$id'
+    | '/create/provisioning/$id'
+    | '/site/$storeId/$'
+    | '/site/$storeId/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/create'
+    | '/stores'
+    | '/create/done/$id'
+    | '/create/provisioning/$id'
+    | '/site/$storeId/$'
+    | '/site/$storeId'
+  id:
+    | '__root__'
+    | '/'
+    | '/create'
+    | '/stores'
+    | '/create/done/$id'
+    | '/create/provisioning/$id'
+    | '/site/$storeId/$'
+    | '/site/$storeId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  CreateRoute: typeof CreateRouteWithChildren
+  StoresRoute: typeof StoresRoute
+  SiteStoreIdSplatRoute: typeof SiteStoreIdSplatRoute
+  SiteStoreIdIndexRoute: typeof SiteStoreIdIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +128,70 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/create': {
+      id: '/create'
+      path: '/create'
+      fullPath: '/create'
+      preLoaderRoute: typeof CreateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/stores': {
+      id: '/stores'
+      path: '/stores'
+      fullPath: '/stores'
+      preLoaderRoute: typeof StoresRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/create/done/$id': {
+      id: '/create/done/$id'
+      path: '/done/$id'
+      fullPath: '/create/done/$id'
+      preLoaderRoute: typeof CreateDoneIdRouteImport
+      parentRoute: typeof CreateRoute
+    }
+    '/create/provisioning/$id': {
+      id: '/create/provisioning/$id'
+      path: '/provisioning/$id'
+      fullPath: '/create/provisioning/$id'
+      preLoaderRoute: typeof CreateProvisioningIdRouteImport
+      parentRoute: typeof CreateRoute
+    }
+    '/site/$storeId/': {
+      id: '/site/$storeId/'
+      path: '/site/$storeId'
+      fullPath: '/site/$storeId/'
+      preLoaderRoute: typeof SiteStoreIdIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/site/$storeId/$': {
+      id: '/site/$storeId/$'
+      path: '/site/$storeId/$'
+      fullPath: '/site/$storeId/$'
+      preLoaderRoute: typeof SiteStoreIdSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
+interface CreateRouteChildren {
+  CreateDoneIdRoute: typeof CreateDoneIdRoute
+  CreateProvisioningIdRoute: typeof CreateProvisioningIdRoute
+}
+
+const CreateRouteChildren: CreateRouteChildren = {
+  CreateDoneIdRoute: CreateDoneIdRoute,
+  CreateProvisioningIdRoute: CreateProvisioningIdRoute,
+}
+
+const CreateRouteWithChildren =
+  CreateRoute._addFileChildren(CreateRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  CreateRoute: CreateRouteWithChildren,
+  StoresRoute: StoresRoute,
+  SiteStoreIdSplatRoute: SiteStoreIdSplatRoute,
+  SiteStoreIdIndexRoute: SiteStoreIdIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

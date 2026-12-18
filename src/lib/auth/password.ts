@@ -5,7 +5,7 @@ export function generatePassword() {
   return `${Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join("")}-S7!`;
 }
 
-export async function hashPassword(password: string, salt = crypto.randomUUID()) {
+export async function hashPassword(password: string, salt: string = crypto.randomUUID()) {
   const data = new TextEncoder().encode(`${salt}:${password}`);
   const hash = await crypto.subtle.digest("SHA-256", data);
   return `${salt}:${Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;

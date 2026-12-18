@@ -5,7 +5,8 @@ export const storeRepo = {
   list: () => useStudioStore.getState().stores,
   get: (id: string) => useStudioStore.getState().stores.find((store) => store.id === id),
   create: (store: Store) => useStudioStore.getState().createStore(store),
-  update: (id: string, updater: (store: Store) => Store) => useStudioStore.getState().updateStore(id, updater),
+  update: (id: string, updater: (store: Store) => Store) =>
+    useStudioStore.getState().updateStore(id, updater),
   delete: (id: string) => useStudioStore.getState().deleteStore(id),
 };
 
