@@ -12,6 +12,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useStudioStore } from "@/store/useStudioStore";
+import { apiEnabled, describeError } from "@/api/client";
+import { draftApi } from "@/api/drafts";
+import { storeFromApi, useApiStores, useDeleteStore } from "@/api/stores";
 import { useHydrated } from "@/store/useHydrated";
 import { Storefront, StorefrontPreview } from "@/storefront/Storefront";
 import { computeUniqueness } from "@/lib/uniqueness/compute";
@@ -74,7 +77,27 @@ export function Thumb({ store, scale = 0.22 }: { store: Store; scale?: number })
 
 export default function Stores() {
   const hydrated = useHydrated();
-  const stores = useStudioStore((s) => s.stores);
+  const localStores = useStudioStore((s) => s.stores);
+  const remote = useApiStores();
+  const removeRemote = useDeleteStore();
+  const [confirmName, setConfirmName] = useState("");
+  const [password, setPassword] = useState("");
+  const api = apiEnabled();
+  // API mode: the server list (F-02) is the source of truth; local mode: this browser's stores
+  const stores = useMemo(
+    () => (api ? (remote.data ?? []).map((v) => storeFromApi(v)) : localStores),
+    [api, remote.data, localStores],
+  );
+  const meta = useMemo(
+    () =>
+      Object.fromEntries(
+        (remote.data ?? []).map((v) => [
+          v.id,
+          { products: v.counts.products, orders: v.counts.orders, score: v.uniquenessScore },
+        ]),
+      ),
+    [remote.data],
+  );
   const deleteStore = useStudioStore((s) => s.deleteStore);
   const saveDraft = useStudioStore((s) => s.saveDraft);
   const navigate = useNavigate();
@@ -99,23 +122,43 @@ export default function Stores() {
     .map((id) => stores.find((s) => s.id === id))
     .filter((s): s is Store => Boolean(s));
 
-  const duplicate = (s: Store) => {
+  const duplicate = async (s: Store) => {
     const base = createDefaultDraft(s.identity.businessType, s.identity.language);
-    saveDraft({
+    const copy = {
       ...base,
       identity: { ...base.identity, ...s.identity, name: `${s.identity.name} copy` },
       design: structuredClone(s.design),
       settings: structuredClone(s.settings),
       domain: { ...base.domain, name: "" },
-    });
+    };
+    if (api) {
+      try {
+        await draftApi.save(copy, 0); // D-02: the wizard resumes this draft
+      } catch (err) {
+        toast.error(describeError(err));
+        return;
+      }
+    } else saveDraft(copy);
     toast.success("Design copied into a new draft");
     void navigate({ to: "/create" });
   };
   const toggle = (id: string) =>
     setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p.slice(-1), id]));
 
-  if (!hydrated)
+  if (!hydrated || (api && remote.isPending))
     return <div className="min-h-screen grid place-items-center muted">Loading your stores…</div>;
+  if (api && remote.isError)
+    return (
+      <div className="min-h-screen grid place-items-center">
+        <div className="ui-panel" style={{ display: "grid", gap: 12, textAlign: "center" }}>
+          <strong>Couldn’t load your stores</strong>
+          <span className="muted">{describeError(remote.error)}</span>
+          <button type="button" className="button button-primary button-sm" onClick={() => void remote.refetch()}>
+            Try again
+          </button>
+        </div>
+      </div>
+    );
   return (
     <div style={{ minHeight: "100vh" }}>
       <PlatformNav />
@@ -285,9 +328,10 @@ export default function Stores() {
                 style={{ fontSize: 12.5, display: "flex", gap: 14, flexWrap: "wrap" }}
               >
                 <span>Created {new Date(s.createdAt).toLocaleDateString()}</span>
-                <span>Uniqueness {scores[s.id]}/100</span>
+                <span>Uniqueness {meta[s.id]?.score ?? scores[s.id]}/100</span>
                 <span>
-                  {s.catalog.products.length} products · {s.orders.length} orders
+                  {meta[s.id]?.products ?? s.catalog.products.length} products ·{" "}
+                  {meta[s.id]?.orders ?? s.orders.length} orders
                 </span>
               </div>
               {compare ? (
@@ -342,7 +386,7 @@ export default function Stores() {
                   <button
                     type="button"
                     className="button button-ghost button-sm"
-                    onClick={() => duplicate(s)}
+                    onClick={() => void duplicate(s)}
                   >
                     <Copy size={14} />
                     Duplicate design
@@ -351,7 +395,11 @@ export default function Stores() {
                     type="button"
                     className="button button-ghost button-sm"
                     style={{ color: "#b3261e" }}
-                    onClick={() => setDel(s)}
+                    onClick={() => {
+                      setConfirmName("");
+                      setPassword("");
+                      setDel(s);
+                    }}
                   >
                     <Trash2 size={14} />
                     Delete
@@ -372,19 +420,55 @@ export default function Stores() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete {del?.identity.name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              The store, its products and its orders will be removed from this browser. This can’t
-              be undone.
+              {api
+                ? "The store is hidden now and permanently removed after 30 days. Type its name and your password to confirm."
+                : "The store, its products and its orders will be removed from this browser. This can’t be undone."}
             </AlertDialogDescription>
+            {api ? (
+              <div style={{ display: "grid", gap: 8 }}>
+                <input
+                  className="ui-input"
+                  aria-label="Store name"
+                  placeholder={del?.identity.name}
+                  value={confirmName}
+                  onChange={(e) => setConfirmName(e.target.value)}
+                />
+                <input
+                  className="ui-input"
+                  type="password"
+                  aria-label="Your password"
+                  placeholder="Your password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </div>
+            ) : null}
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep it</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => {
-                if (del) {
+              disabled={api && (confirmName !== del?.identity.name || !password)}
+              onClick={(e) => {
+                if (!del) return;
+                if (!api) {
                   deleteStore(del.id);
                   toast.success(`${del.identity.name} deleted`);
+                  setDel(null);
+                  return;
                 }
-                setDel(null);
+                e.preventDefault(); // keep the dialog open until the server answers
+                removeRemote.mutate(
+                  { id: del.id, confirmName, password },
+                  {
+                    onSuccess: () => {
+                      deleteStore(del.id);
+                      toast.success(`${del.identity.name} deleted`);
+                      setDel(null);
+                    },
+                    onError: (err) => toast.error(describeError(err)),
+                  },
+                );
               }}
             >
               Delete store

@@ -11,7 +11,9 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CreateRouteImport } from './routes/create'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as StoresRouteImport } from './routes/stores'
+import { Route as VerifyEmailRouteImport } from './routes/verify-email'
 import { Route as CreateDoneIdRouteImport } from './routes/create.done.$id'
 import { Route as CreateProvisioningIdRouteImport } from './routes/create.provisioning.$id'
 import { Route as SiteStoreIdIndexRouteImport } from './routes/site.$storeId.index'
@@ -27,9 +29,19 @@ const CreateRoute = CreateRouteImport.update({
   path: '/create',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StoresRoute = StoresRouteImport.update({
   id: '/stores',
   path: '/stores',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VerifyEmailRoute = VerifyEmailRouteImport.update({
+  id: '/verify-email',
+  path: '/verify-email',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CreateDoneIdRoute = CreateDoneIdRouteImport.update({
@@ -56,7 +68,9 @@ const SiteStoreIdSplatRoute = SiteStoreIdSplatRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/create': typeof CreateRouteWithChildren
+  '/reset-password': typeof ResetPasswordRoute
   '/stores': typeof StoresRoute
+  '/verify-email': typeof VerifyEmailRoute
   '/create/done/$id': typeof CreateDoneIdRoute
   '/create/provisioning/$id': typeof CreateProvisioningIdRoute
   '/site/$storeId/$': typeof SiteStoreIdSplatRoute
@@ -65,7 +79,9 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/create': typeof CreateRouteWithChildren
+  '/reset-password': typeof ResetPasswordRoute
   '/stores': typeof StoresRoute
+  '/verify-email': typeof VerifyEmailRoute
   '/create/done/$id': typeof CreateDoneIdRoute
   '/create/provisioning/$id': typeof CreateProvisioningIdRoute
   '/site/$storeId/$': typeof SiteStoreIdSplatRoute
@@ -75,7 +91,9 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/create': typeof CreateRouteWithChildren
+  '/reset-password': typeof ResetPasswordRoute
   '/stores': typeof StoresRoute
+  '/verify-email': typeof VerifyEmailRoute
   '/create/done/$id': typeof CreateDoneIdRoute
   '/create/provisioning/$id': typeof CreateProvisioningIdRoute
   '/site/$storeId/$': typeof SiteStoreIdSplatRoute
@@ -86,7 +104,9 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/create'
+    | '/reset-password'
     | '/stores'
+    | '/verify-email'
     | '/create/done/$id'
     | '/create/provisioning/$id'
     | '/site/$storeId/$'
@@ -95,7 +115,9 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/create'
+    | '/reset-password'
     | '/stores'
+    | '/verify-email'
     | '/create/done/$id'
     | '/create/provisioning/$id'
     | '/site/$storeId/$'
@@ -104,7 +126,9 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/create'
+    | '/reset-password'
     | '/stores'
+    | '/verify-email'
     | '/create/done/$id'
     | '/create/provisioning/$id'
     | '/site/$storeId/$'
@@ -114,7 +138,9 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CreateRoute: typeof CreateRouteWithChildren
+  ResetPasswordRoute: typeof ResetPasswordRoute
   StoresRoute: typeof StoresRoute
+  VerifyEmailRoute: typeof VerifyEmailRoute
   SiteStoreIdSplatRoute: typeof SiteStoreIdSplatRoute
   SiteStoreIdIndexRoute: typeof SiteStoreIdIndexRoute
 }
@@ -135,11 +161,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CreateRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/stores': {
       id: '/stores'
       path: '/stores'
       fullPath: '/stores'
       preLoaderRoute: typeof StoresRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/verify-email': {
+      id: '/verify-email'
+      path: '/verify-email'
+      fullPath: '/verify-email'
+      preLoaderRoute: typeof VerifyEmailRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/create/done/$id': {
@@ -189,7 +229,9 @@ const CreateRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CreateRoute: CreateRouteWithChildren,
+  ResetPasswordRoute: ResetPasswordRoute,
   StoresRoute: StoresRoute,
+  VerifyEmailRoute: VerifyEmailRoute,
   SiteStoreIdSplatRoute: SiteStoreIdSplatRoute,
   SiteStoreIdIndexRoute: SiteStoreIdIndexRoute,
 }

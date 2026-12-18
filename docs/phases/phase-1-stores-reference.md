@@ -71,7 +71,7 @@ user and confirm they see none and cannot open the other store's id (404). 375px
 
 ## Definition of done
 
-- [ ] `verify` + Postman green; isolation tests present
-- [ ] Wizard and My stores run entirely on the API
-- [ ] Demo seed works; `status.md` lists remaining local-only data
-- [ ] Report delivered; waiting for OK
+- [x] `verify` + Postman green; isolation tests present
+- [x] Wizard and My stores run entirely on the API
+- [x] Demo seed works; `status.md` lists remaining local-only data
+- [x] Report delivered; waiting for OK

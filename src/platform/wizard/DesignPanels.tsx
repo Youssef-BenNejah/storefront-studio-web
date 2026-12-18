@@ -1,8 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, GripVertical, Sparkles, Wand2 } from "lucide-react";
 import type { DesignConfig, Language, SectionId } from "@/types/store";
-import { palettes } from "@/lib/design/palettes";
-import { fontPairs } from "@/lib/design/fonts";
+import { useFontPairs, usePalettes } from "@/api/reference";
 import { applyStylePreset } from "@/lib/data/defaults";
 import { contrastRatio, fixContrast, passesAA, readableContrast } from "@/lib/design/contrast";
 import { derivePalette, dominantColor, paletteFromColor } from "@/lib/design/derive";
@@ -66,6 +65,7 @@ function ContrastBadge({ label, a, b }: { label: string; a: string; b: string })
 }
 
 export function PalettePanel({ design, onChange, logo }: PanelProps & { logo?: string | null }) {
+  const palettes = usePalettes();
   const p = design.palette;
   const moods = ["Warm", "Cool", "Neutral", "Bold", "Dark"] as const;
   const [custom, setCustom] = useState({
@@ -226,6 +226,7 @@ export function TypographyPanel({
 }: PanelProps & { name: string; slogan: string }) {
   const t = design.typography;
   const arabic = language === "ar";
+  const fontPairs = useFontPairs();
   const list = fontPairs.filter((f) => (arabic ? f.arabic : !f.arabic));
   const upd = (patch: Partial<DesignConfig["typography"]>) =>
     onChange({ ...design, typography: { ...t, ...patch } });

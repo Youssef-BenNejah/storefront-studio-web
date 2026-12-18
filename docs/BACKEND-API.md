@@ -63,9 +63,9 @@ An audit of `C:\Users\ops\Desktop\Nouveau dossier (12)\backend` (artifact `advan
 | Tests / CI | MockMvc `AuthControllerTest`, `AuthServiceTest`, GitHub Actions (build, Checkstyle/SpotBugs, OWASP, JaCoCo, Docker+Trivy), a Postman collection in `backend/postman/` |
 | Password rule | `^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).{8,}$` |
 
-**Gaps relative to the frontend** (everything in sections 5.B – 5.W): there is no store/tenant concept, no catalogue, orders, customers, discounts, design, domains, media, provisioning, export, shopper accounts or analytics. Auth is also missing password reset, e-mail verification, change password, session management and 2FA, all of which the admin Settings page already shows.
+**Gaps relative to the frontend** (everything in sections 5.B – 5.W): there is no store/tenant concept, no catalogue, orders, customers, discounts, design, domains, media, provisioning, export, shopper accounts or analytics. Of the auth features the admin Settings page shows, password reset, e-mail verification, change password and session management were added in **phase 0** (A-06 … A-13). 2FA (A-14 … A-18) is still missing.
 
-Nothing in this document requires removing existing behaviour; the existing five endpoints stay as they are (`A-01` … `A-05`).
+Nothing in this document requires removing existing behaviour; the existing five endpoints keep their behaviour (`A-01` … `A-05`); phase 0 only added fields to them.
 
 ### 1.1 Already built: do NOT re-implement
 
@@ -77,36 +77,36 @@ Everything below exists in `backend/` and works. Reuse it; only extend where the
 | JWT RS256 | `util/JwtTokenProvider`, `config/JwtProperties` | Sign/verify, expiry from env, `getExpiration` | Add `aud` claim for shopper tokens later |
 | JWT request filter | `filter/JwtAuthenticationFilter` | Bearer parsing, blacklist check, sets `AuthenticatedUser` | No |
 | Access-token blacklist | `service/TokenBlacklistService` | Redis key `blacklist:<token>` with TTL = remaining token life | No |
-| Refresh tokens | `document/RefreshTokenDocument`, repo | SHA-256 hashed, `revoked`, TTL index on `expiresAt`, unique hash | Add `family`, `ip`, `userAgent` for A-11/A-12 |
+| Refresh tokens | `document/RefreshTokenDocument`, repo | SHA-256 hashed, `revoked`, TTL index on `expiresAt`, unique hash | **Done (phase 0)**: `family` (= session id), `ip`, `userAgent`, `sessionStartedAt`, `lastUsedAt`, `rotatedAt`; index `(userId,family)`. Access and refresh JWTs now carry a unique `jti` (without it two tokens minted in the same second were identical and broke the unique hash index) |
 | Password hashing | `SecurityConfig` | BCrypt, strength from `BCRYPT_STRENGTH` | No |
 | Account lockout | `AuthService` | `failedAttempts`, `locked`, `lockExpiresAt`, `MAX_LOGIN_ATTEMPTS`, `ACCOUNT_LOCK_DURATION_MINUTES` | No |
-| Login rate limit | `filter/RateLimitingFilter`, `config/RateLimitConfig` | Bucket4j on Redis (Lettuce), **5 req/min per client IP on `POST /api/v1/auth/login` only**; 429 problem+json; honours `X-Forwarded-For` | **Yes**: extend the filter to the other limits in 9.1 (register, forgot-password, orders, newsletter…) and key by IP + email where listed |
-| Audit log | `document/AuditLogDocument`, `service/AuditService` | `REGISTER, LOGIN, LOGIN_FAILED, LOGOUT, REFRESH`; **90-day TTL** index | Add the actions in 12.3 and `storeId` |
-| Error handling | `exception/GlobalExceptionHandler` | `ProblemDetail` for 400 validation, `ResponseStatusException`, 500 | Add `code` and `errors[]` fields (3.3) |
+| Login rate limit | `filter/RateLimitingFilter`, `config/RateLimitConfig` | Bucket4j on Redis (Lettuce), **5 req/min per client IP on `POST /api/v1/auth/login` only**; 429 problem+json; honours `X-Forwarded-For` | **Done for phase 0**: login 5/min/IP, register 5/h/IP, forgot-password 3/h per IP+email (`Retry-After` header on every 429). Still to add: the limits in 9.1 for orders, newsletter… |
+| Audit log | `document/AuditLogDocument`, `service/AuditService` | `REGISTER, LOGIN, LOGIN_FAILED, LOGOUT, REFRESH`; **90-day TTL** index | Phase 0 added `REFRESH_REUSE_DETECTED, PASSWORD_CHANGED, PASSWORD_RESET_REQUESTED, PASSWORD_RESET, EMAIL_VERIFIED, SESSION_REVOKED`. The rest of 12.3 and `storeId` are still to do |
+| Error handling | `exception/GlobalExceptionHandler` | `ProblemDetail` for 400 validation, `ResponseStatusException`, 500 | **Done (phase 0)**: every problem body has `code`, `errors[]`, `requestId`; `type` is `/errors/<kebab-code>`. Throw `ApiException(status, ErrorCode, detail)` for new errors |
 | Response envelope | `dto/ApiResponse` | `{ success, message, data, timestamp }` | No |
-| DTOs | `RegisterRequest`, `LoginRequest`, `AuthResponse`, `UserResponse` | Bean-validated | Add fields only |
-| Security headers / CORS / sessions | `config/SecurityConfig`, `SecurityProperties` | HSTS, CSP `default-src 'self'`, frame deny, stateless, CORS from `ALLOWED_ORIGINS` with credentials | Add `http://localhost:8081` to `ALLOWED_ORIGINS`; cookie `SameSite` decision in 2.5 |
-| Mongo indexes | `config/MongoIndexInitializer` | `users.email` unique; refresh `tokenHash` unique, `expiresAt` TTL, `(userId,revoked)`; audit TTL + `(userId,createdAt)` | Add the indexes in section 10 here |
+| DTOs | `RegisterRequest`, `LoginRequest`, `AuthResponse`, `UserResponse` | Bean-validated | **Done (phase 0)**: `fullName` on register, `fullName` + `emailVerified` + `stores[]` on `UserResponse`; new `PageResponse<T>` and `PageRequestParams` |
+| Security headers / CORS / sessions | `config/SecurityConfig`, `SecurityProperties` | HSTS, CSP `default-src 'self'`, frame deny, stateless, CORS from `ALLOWED_ORIGINS` with credentials | `ALLOWED_ORIGINS` must include `http://localhost:8081` (set it in your own `.env`; only `.env.example` was updated). CORS now allows `X-Request-Id, Idempotency-Key, If-Match, X-Store-Domain, Accept-Language` and exposes `X-Request-Id, Retry-After, ETag`. Cookie stays `SameSite=Strict` (use a same-site proxy in production, see 2.5) |
+| Mongo indexes | `config/MongoIndexInitializer` | `users.email` unique; refresh `tokenHash` unique, `expiresAt` TTL, `(userId,revoked)`; audit TTL + `(userId,createdAt)` | Phase 0 added `refresh_tokens(userId,family)` and unique-hash + TTL + user indexes on `password_resets` and `email_verifications`. Section 10 indexes still to add |
 | Redis / Mongo config | `RedisConfig`, `MongoConfig` | Connections, templates | No |
 | Async executor | `config/AsyncConfig` | Thread pool for `@Async` work (use it for e-mails and jobs) | No |
 | Virtual threads | `application.yaml` | `spring.threads.virtual.enabled: true` | No |
 | Response compression | `application.yaml` | gzip for JSON ≥ 1 KB | No |
 | Actuator | `config/ActuatorProperties` | `health` + `info` public, rest basic-auth (`ACTUATOR_*`), health details hidden (= W-01…W-03) | No |
 | OpenAPI | springdoc | `/swagger-ui.html`, `/api-docs` (= W-04) | Disable in prod; add tags per feature |
-| Config via env | `.env.example`, spring-dotenv | `APP_*, DB_*, JWT_*, REDIS_*, BCRYPT_STRENGTH, ALLOWED_ORIGINS, MAX_LOGIN_ATTEMPTS, ACCOUNT_LOCK_DURATION_MINUTES, ACTUATOR_*` | Add `DEMO_MODE`, mail, storage and payment variables |
+| Config via env | `.env.example`, spring-dotenv | `APP_*, DB_*, JWT_*, REDIS_*, BCRYPT_STRENGTH, ALLOWED_ORIGINS, MAX_LOGIN_ATTEMPTS, ACCOUNT_LOCK_DURATION_MINUTES, ACTUATOR_*` | Phase 0 added `FRONTEND_BASE_URL` (used in mail links, default `http://localhost:8081`); `APP_PORT=8090` in `.env.example`. Still to add: `DEMO_MODE`, real mail, storage and payment variables |
 | Containers | `Dockerfile`, `docker-compose.yml` | App image + Redis 7 with volume (Mongo is Atlas) | Add a local Mongo service for dev if wanted |
 | CI | `.github/workflows/code-review.yml` | Build/test (Java 21), Checkstyle, SpotBugs, OWASP dependency check, JaCoCo, Docker build + Trivy | No |
 | Static analysis | `checkstyle.xml` | Style rules | No |
 | Tests | `AuthControllerTest` (login cookie, register, refresh cookie, logout clears cookie, me), `AuthServiceTest` (register, duplicate email, login success, wrong password lockout, refresh rotation…), context-load test | Pattern to copy for every new module | Add Testcontainers-Mongo tests for tenant isolation |
-| Postman | `postman/advanced-auth-api.postman_collection.json` | Register 200/409/400, Login 200/401, Me 200/401, Refresh 200 + reuse 401, Logout, Lock account 423, Rate limit 429 | Add one folder per new module |
+| Postman | `postman/advanced-auth-api.postman_collection.json` | Register 200/409/400, Login 200/401, Me 200/401, Refresh 200 + reuse 401, Logout, Lock account 423, Rate limit 429 | **Phase 0 folder added** (groups 0.A – 0.I, 80 requests, 127 assertions; the old requests now assert too and use a random `X-Forwarded-For` so the per-IP limits do not leak between runs). `baseUrl` is `http://localhost:8090`. Add one folder per new module |
 
-**So of the ≈ 300 endpoints in this document, 5 (A-01 … A-05) plus W-01 … W-04 are done. Everything else is new work.** The cross-cutting plumbing (JWT, blacklist, refresh rotation, lockout, rate limiter, audit, problem+json, CI) is also done and only needs small extensions listed in the last column.
+**So of the ≈ 300 endpoints in this document, A-01 … A-13 plus W-01 … W-06 are done. Everything else is new work.** The cross-cutting plumbing (JWT, blacklist, refresh rotation, lockout, rate limiter, audit, problem+json, CI) is also done and only needs small extensions listed in the last column.
 
 ### 1.2 Frontend entry point has changed
 
 The landing page was removed. `/` is now the **sign in / sign up** page, and `/stores`, `/create` and `/create/*` require a signed-in user (otherwise they redirect to `/`). After auth the user lands on **My stores**. The public storefront (`/site/:storeId/*`) and its admin remain reachable without a platform session (the store admin has its own login today).
 
-The platform auth is wired for the backend already: set `VITE_API_BASE_URL` (for example `http://localhost:8090`) and `src/lib/auth/session.ts` calls `POST /api/v1/auth/login`, `register` and `logout` with `credentials: "include"` and keeps the access token in memory. Without that variable it uses a local browser account (plus the public demo account), so the app keeps working offline.
+The platform auth is wired for the backend (phase 0 done): set `VITE_API_BASE_URL` (for example `http://localhost:8090`) and `src/api/client.ts` (single-flight refresh on 401, `ApiError`, `X-Request-Id`, `Idempotency-Key` helper) is used by `src/lib/auth/session.ts`, which keeps the access token in memory, calls `/auth/refresh` then `/auth/me` on start and keeps no `localStorage` copy in this mode. Without that variable it uses a local browser account (plus the public demo account), so the app keeps working offline.
 
 Consequences for this spec:
 
@@ -346,14 +346,14 @@ Legend: **Auth** column — `public`, `user` (platform JWT), `member:ROLE+` (sto
 | A-03 | `POST /auth/refresh` | cookie | **exists** |
 | A-04 | `POST /auth/logout` | user | **exists** |
 | A-05 | `GET /auth/me` | user | **exists** |
-| A-06 | `POST /auth/forgot-password` | public | new |
-| A-07 | `POST /auth/reset-password` | public | new |
-| A-08 | `POST /auth/change-password` | user | new |
-| A-09 | `POST /auth/verify-email` | public | new |
-| A-10 | `POST /auth/resend-verification` | user | new |
-| A-11 | `GET /auth/sessions` | user | new |
-| A-12 | `DELETE /auth/sessions/{sessionId}` | user | new |
-| A-13 | `POST /auth/logout-all` | user | new |
+| A-06 | `POST /auth/forgot-password` | public | **exists** |
+| A-07 | `POST /auth/reset-password` | public | **exists** |
+| A-08 | `POST /auth/change-password` | user | **exists** |
+| A-09 | `POST /auth/verify-email` | public | **exists** |
+| A-10 | `POST /auth/resend-verification` | user | **exists** |
+| A-11 | `GET /auth/sessions` | user | **exists** |
+| A-12 | `DELETE /auth/sessions/{sessionId}` | user | **exists** |
+| A-13 | `POST /auth/logout-all` | user | **exists** |
 | A-14 | `POST /auth/2fa/setup` | user | new |
 | A-15 | `POST /auth/2fa/enable` | user | new |
 | A-16 | `POST /auth/2fa/disable` | user | new |
@@ -371,11 +371,15 @@ Request `{ "email": "owner@maisonneroli.com", "password": "Neroli-48213-Secure!"
 
 **A-05 `GET /auth/me`** — current user. Extended response: `{ id, email, role, createdAt, fullName, emailVerified, twoFactorEnabled, stores: [{ storeId, name, role }] }` so the client knows memberships in one call.
 
-**A-06 `POST /auth/forgot-password`** `{ email }` → always `202` (never reveal whether the email exists). FE: the login screen's "Forgot your password?" link (currently a static demo message).
-**A-07 `POST /auth/reset-password`** `{ token, newPassword }` → `204`. Revokes all sessions. `410 TOKEN_EXPIRED`.
-**A-08 `POST /auth/change-password`** `{ currentPassword, newPassword }` → `204`; revokes other sessions. FE: Settings → Security → Change password.
-**A-09 / A-10 e-mail verification**: `{ token }` / no body.
-**A-11 `GET /auth/sessions`** → `[ { id, ip, userAgent, deviceLabel, createdAt, lastUsedAt, current } ]`. **A-12** revoke one, **A-13** revoke all except current.
+**A-06 `POST /auth/forgot-password`** `{ email }` → always `202` (never reveals whether the email exists). A mail goes out through the `MailService` interface; the only implementation today is `LoggingMailService` (logs the link). Rate limit 3/h per IP + email. FE: "Forgot password?" on the sign-in card.
+**A-07 `POST /auth/reset-password`** `{ token, newPassword }` → `204`. The token is single use and stored hashed (30 min TTL, `app.password-reset-ttl-minutes`). Revokes **all** sessions. `400 TOKEN_INVALID` (unknown or already used), `410 TOKEN_EXPIRED`, `400 VALIDATION_FAILED` (weak password, with `errors[]`). FE: `/reset-password?token=`.
+**A-08 `POST /auth/change-password`** `{ currentPassword, newPassword }` → `204`; revokes every session except the current one. A wrong current password is `400 VALIDATION_FAILED` with `errors[{field:"currentPassword"}]` (deliberately **not** 401, so the client does not try to refresh) and does not count towards lockout. FE: "Change password" dialog in the nav (API mode only).
+**A-09 `POST /auth/verify-email`** `{ token }` → `204`, same token rules as A-07 (24 h). **A-10 `POST /auth/resend-verification`** (no body) → `202`; `409 CONFLICT` if already verified. Register sends the first mail. FE: `/verify-email?token=` (added because the mail links point there).
+**A-11 `GET /auth/sessions`** → `[ { id, ip, userAgent, deviceLabel, createdAt, lastUsedAt, current } ]` (inside the usual envelope). **A-12 `DELETE /auth/sessions/{id}`** → `204`, `404` for someone else's session. **A-13 `POST /auth/logout-all`** → `204`, revokes all except the current session. No frontend page uses A-11…A-13 yet (the `authApi` helpers exist).
+**Refresh reuse:** presenting an already-rotated refresh token revokes the whole family and logs `REFRESH_REUSE_DETECTED`, except within a 10 s grace window (a lost race between two tabs), which is a plain `401` without revocation.
+**Known limits:** access tokens stay valid for up to 15 min after their session is revoked (there is no per-user invalidation); `X-Forwarded-For` is trusted as sent, so the per-IP limits can be bypassed by spoofing unless a proxy overwrites it.
+**Dev helper:** `GET /api/v1/dev/mail/latest?to=&kind=` returns the last logged link and token. It exists only under the `dev` profile (`APP_ENV=dev`) and is used by the Postman collection and the browser checks.
+
 **A-14 `POST /auth/2fa/setup`** → `{ secret, otpauthUri, qrPngBase64 }` (TOTP). **A-15 `POST /auth/2fa/enable`** `{ code }` → `{ recoveryCodes: [10 strings] }` (shown once). **A-16 `POST /auth/2fa/disable`** `{ password, code }`. **A-17 `POST /auth/login/2fa`** `{ challengeToken, code | recoveryCode }` → same body as A-02. **A-18** regenerate recovery codes. FE: Settings → Security "Two-factor authentication" toggle (currently simulated).
 
 ### B. Platform account (profile)
@@ -396,20 +400,20 @@ Static, cacheable (`Cache-Control: public, max-age=3600`, `ETag`). They replace 
 
 | ID | Method & path | Returns | FE source |
 | --- | --- | --- | --- |
-| C-01 | `GET /reference/business-types` | `[ { id, label{en,fr,ar}, icon, defaultCategories[], sampleHero } ]` — the 10 types: `fashion, perfume-beauty, electronics, food-grocery, home-decor, jewelry, sports, books-stationery, kids-toys, general` | wizard step 1, `catalogSeeds` |
-| C-02 | `GET /reference/palettes` | 14 palettes with the 13 tokens and `isDark`, `contrastReport` | `lib/design/palettes` |
-| C-03 | `GET /reference/font-pairs` | 16 heading/body pairs with weights, scripts (Latin/Arabic), Google/Fontsource ids | `lib/design/fonts` |
-| C-04 | `GET /reference/style-presets` | 8 presets (`minimal, luxury, streetwear, organic, playful, brutalist, futuristic, vintage`) with the defaults each one applies | design step |
-| C-05 | `GET /reference/design-options` | Every enumerated option: headers (5), heroes (6), product card variants (8), grids (4), category styles (4), button shape × fill × size × hover × case, footers (4), cart styles (3), textures (5), image shapes (7), hover effects (5), dividers (6), shadows (6), promo/story/testimonials/USPs variants, input styles (4), badge styles (4), motion (3), density (4), container (4) | `DesignPanels` |
-| C-06 | `GET /reference/sections` | The 13 section ids and their variant counts: `announcement, header, hero, categories, products, promo, story, testimonials, features, instagram, newsletter, faq, footer` | section reorder UI |
-| C-07 | `GET /reference/currencies` | `TND, EUR, USD, MAD, DZD, AED, SAR` with symbol, decimals, locale, default tax hint | identity step |
-| C-08 | `GET /reference/countries` | Countries with ISO code, default currency, default language, phone prefix | `lib/data/countries` |
-| C-09 | `GET /reference/registrars` | Registrar list (Namecheap, GoDaddy, Cloudflare, OVH, Gandi, …) with DNS help links | domain step |
-| C-10 | `GET /reference/payment-methods` | Selectable methods (`Card, Cash on delivery, PayPal, Bank transfer, Apple Pay, D17 …`) | settings |
-| C-11 | `GET /reference/static-pages` | `about, contact, shipping, returns, privacy, terms, faq` with default templates per language | settings → pages |
-| C-12 | `GET /reference/catalog-seed?type=&language=&count=` | A seeded product/category set for a business type (real products and photos — what `generateCatalog` + `realCatalog.json` produce today). `count ∈ {0,8,16,24}` | wizard "products" step, success screen |
+| C-01 | `GET /reference/business-types` | `[ { id, label{en,fr,ar}, icon, defaultCategories[], sampleHero } ]` — the 10 types: `fashion, perfume-beauty, electronics, food-grocery, home-decor, jewelry, sports, books-stationery, kids-toys, general` | wizard step 1, `catalogSeeds` — **exists** |
+| C-02 | `GET /reference/palettes` | 14 palettes with the 13 tokens and `isDark`, `contrastReport` | `lib/design/palettes` — **exists** |
+| C-03 | `GET /reference/font-pairs` | 16 heading/body pairs with weights, scripts (Latin/Arabic), Google/Fontsource ids | `lib/design/fonts` — **exists** |
+| C-04 | `GET /reference/style-presets` | 8 presets (`minimal, luxury, streetwear, organic, playful, brutalist, futuristic, vintage`) with the defaults each one applies | design step — **exists** |
+| C-05 | `GET /reference/design-options` | Every enumerated option: headers (5), heroes (6), product card variants (8), grids (4), category styles (4), button shape × fill × size × hover × case, footers (4), cart styles (3), textures (5), image shapes (7), hover effects (5), dividers (6), shadows (6), promo/story/testimonials/USPs variants, input styles (4), badge styles (4), motion (3), density (4), container (4) | `DesignPanels` — **exists** |
+| C-06 | `GET /reference/sections` | The 13 section ids and their variant counts: `announcement, header, hero, categories, products, promo, story, testimonials, features, instagram, newsletter, faq, footer` | section reorder UI — **exists** |
+| C-07 | `GET /reference/currencies` | `TND, EUR, USD, MAD, DZD, AED, SAR` with symbol, decimals, locale, default tax hint | identity step — **exists** |
+| C-08 | `GET /reference/countries` | Countries with ISO code, default currency, default language, phone prefix | `lib/data/countries` — **exists** |
+| C-09 | `GET /reference/registrars` | Registrar list (Namecheap, GoDaddy, Cloudflare, OVH, Gandi, …) with DNS help links | domain step — **exists** |
+| C-10 | `GET /reference/payment-methods` | Selectable methods (`Card, Cash on delivery, PayPal, Bank transfer, Apple Pay, D17 …`) | settings — **exists** |
+| C-11 | `GET /reference/static-pages` | `about, contact, shipping, returns, privacy, terms, faq` with default templates per language | settings → pages — **exists** |
+| C-12 | `GET /reference/catalog-seed?type=&language=&count=` | A seeded product/category set for a business type (real products and photos — what `generateCatalog` + `realCatalog.json` produce today). `count ∈ {0,8,16,24}` | wizard "products" step, success screen — **exists** |
 | C-13 | `GET /reference/combinations` | **Optional** — `{ factors:[{name,options}], total }`. No longer needed: the landing page was removed | — |
-| C-14 | `GET /reference/blocked-domains` | The platform-subdomain blocklist (`myshopify.com`, `wixsite.com`, `netlify.app`, …) | domain validator |
+| C-14 | `GET /reference/blocked-domains` | The platform-subdomain blocklist (`myshopify.com`, `wixsite.com`, `netlify.app`, …) | domain validator — **exists** |
 
 ### D. Wizard drafts
 
@@ -417,9 +421,9 @@ The wizard auto-saves one draft (`Save draft` button; `draft: WizardData | null`
 
 | ID | Method & path | Auth | Body → Response |
 | --- | --- | --- | --- |
-| D-01 | `GET /drafts/current` | user | `WizardData` (without password) + `step`, or `404` |
-| D-02 | `PUT /drafts/current` | user | Full `WizardData` + `step` → `204`. Server strips any `admin.password` and rejects unknown keys. Throttle: 1 write/second. |
-| D-03 | `DELETE /drafts/current` | user | `204` (after the store is created, or "Start over") |
+| D-01 | `GET /drafts/current` | user | `WizardData` (without password) + `step`, or `404` — **exists** |
+| D-02 | `PUT /drafts/current` | user | Full `WizardData` + `step` → `204`. Server strips any `admin.password` and rejects unknown keys. Throttle: 1 write/second. — **exists** (the 1 write/second throttle is not implemented yet) |
+| D-03 | `DELETE /drafts/current` | user | `204` (after the store is created, or "Start over") — **exists** |
 | D-04 | `GET /drafts/current/history` | user | Last 20 auto-saves (powers undo/redo across reloads; optional — in-session undo/redo stays client-side) |
 
 ### E. Design engine
@@ -428,9 +432,9 @@ Pure functions the frontend runs locally today (`surprise`, `computeUniqueness`,
 
 | ID | Method & path | Auth | Purpose |
 | --- | --- | --- | --- |
-| E-01 | `POST /design/surprise` | user | `{ design, seed?, scope: "all|palette|typography|layout|components|…", locked: ["palette", …], darkMode? }` → `{ design, seed }`. Deterministic for a given `seed` (mulberry32), enforces cohesion rules and AA contrast. FE: "Surprise me" per step and globally |
-| E-02 | `POST /design/uniqueness` | user | `{ design, compareWithStoreIds?: [] }` → `{ score: 0-100, breakdown[{factor,weight,delta}], mostSimilar:{storeId,name,similarity}, warnings[] }`. FE: Uniqueness meter, "warn under 60", Stores page |
-| E-03 | `POST /design/contrast` | user | `{ palette }` → pairs with ratio and WCAG AA/AAA pass/fail (`text/background`, `textMuted/background`, `primaryContrast/primary`, …) |
+| E-01 | `POST /design/surprise` | user | `{ design, seed?, scope: "all|palette|typography|layout|components|…", locked: ["palette", …], darkMode? }` → `{ design, seed }`. Deterministic for a given `seed` (mulberry32), enforces cohesion rules and AA contrast. FE: "Surprise me" per step and globally — **exists** |
+| E-02 | `POST /design/uniqueness` | user | `{ design, compareWithStoreIds?: [] }` → `{ score: 0-100, breakdown[{factor,weight,delta}], mostSimilar:{storeId,name,similarity}, warnings[] }`. FE: Uniqueness meter, "warn under 60", Stores page — **exists** |
+| E-03 | `POST /design/contrast` | user | `{ palette }` → pairs with ratio and WCAG AA/AAA pass/fail (`text/background`, `textMuted/background`, `primaryContrast/primary`, …) — **exists** |
 | E-04 | `POST /design/derive-palette` | user | `{ color: "#a99cf4" }` or `{ logoAssetId }` → a full 13-token palette derived from one brand colour (FE: "Pick a brand colour" / extract from logo) |
 | E-05 | `POST /design/validate` | user | Validates a full `DesignConfig` against the schema (zod equivalent): enums, ranges (radius 0-40, base size 14-17, line-height 1.2-1.9), section list completeness, AA contrast → `{ valid, errors[], warnings[] }` |
 | E-06 | `GET /design/similar?storeId=` | user | Compare-mode data: pairwise similarity of the caller's stores |
@@ -442,16 +446,16 @@ FE: **My stores** page (`/stores`), wizard "Create my store", store card actions
 
 | ID | Method & path | Auth | Purpose |
 | --- | --- | --- | --- |
-| F-01 | `POST /stores` | user | **Create store** from the wizard. Body = `WizardData` minus password: `{ identity, domain, design, settings, productCount, catalogSeed?: { type, language, seed }, initialProducts?[] }`. Creates the store (`status: provisioning`), the `OWNER` membership for the caller, the design `v1` (published), the seeded catalog, and **starts the provisioning job**. `Idempotency-Key` supported. → `202 { store, jobId }` |
-| F-02 | `GET /stores` | user | The caller's stores: `[ { id, slug, status, identity{name,businessType,language,currency}, domain{name,dnsStatus,sslStatus}, createdAt, counts{products,orders}, uniquenessScore, thumbnail?, role } ]`. Filters: `status`, `q`, pagination |
-| F-03 | `GET /stores/{storeId}` | member:SUPPORT+ | Full store (identity, domain, design **published**, settings). Never includes secrets |
-| F-04 | `PATCH /stores/{storeId}` | member:MANAGER+ | Partial update of `identity` (name, slogan, description, logo, contact, socials). Validation: `slogan ≤ 80`, valid email/phone. Name change regenerates the generated monogram logo if `logoMode` is generated |
-| F-05 | `PATCH /stores/{storeId}/locale` | member:OWNER | `{ language?, currency?, country? }`. `currency` change blocked with `409 CURRENCY_LOCKED` once an order exists |
+| F-01 | `POST /stores` | user | **Create store** from the wizard. Body = `WizardData` minus password: `{ identity, domain, design, settings, productCount, catalogSeed?: { type, language, seed }, initialProducts?[] }`. Creates the store (`status: provisioning`), the `OWNER` membership for the caller, the design `v1` (published), the seeded catalog, and **starts the provisioning job**. `Idempotency-Key` supported. → `202 { store, jobId }` — **exists** (phase 1: answers `202 { store:{id,slug,status:"live"}, jobId:null }`; provisioning is simulated in the FE until phase 5; `Idempotent-Replayed` header on replay; 5 creations/hour/user) |
+| F-02 | `GET /stores` | user | The caller's stores: `[ { id, slug, status, identity{name,businessType,language,currency}, domain{name,dnsStatus,sslStatus}, createdAt, counts{products,orders}, uniquenessScore, thumbnail?, role } ]`. Filters: `status`, `q`, pagination — **exists** |
+| F-03 | `GET /stores/{storeId}` | member:SUPPORT+ | Full store (identity, domain, design **published**, settings). Never includes secrets — **exists** (design = published version; send `If-Match` with the `ETag` on PATCH) |
+| F-04 | `PATCH /stores/{storeId}` | member:MANAGER+ | Partial update of `identity` (name, slogan, description, logo, contact, socials). Validation: `slogan ≤ 80`, valid email/phone. Name change regenerates the generated monogram logo if `logoMode` is generated — **exists** |
+| F-05 | `PATCH /stores/{storeId}/locale` | member:OWNER | `{ language?, currency?, country? }`. `currency` change blocked with `409 CURRENCY_LOCKED` once an order exists — **exists** |
 | F-06 | `POST /stores/{storeId}/duplicate` | member:OWNER | `{ mode: "design" }` → new **draft** (wizard draft) populated with this store's design (FE: "Duplicate design"). `mode: "store"` clones catalog too (new store, new domain required) |
-| F-07 | `DELETE /stores/{storeId}` | member:OWNER | Body `{ confirmName, password }`. Soft delete → `status: deleted`, hard delete after 30 days. FE: Settings → Danger zone "Delete store" and the My stores delete dialog |
+| F-07 | `DELETE /stores/{storeId}` | member:OWNER | Body `{ confirmName, password }`. Soft delete → `status: deleted`, hard delete after 30 days. FE: Settings → Danger zone "Delete store" and the My stores delete dialog — **exists** (wrong password answers `403 BAD_CREDENTIALS`, name mismatch `422`) |
 | F-08 | `POST /stores/{storeId}/restore` | member:OWNER | Within the 30-day window |
-| F-09 | `GET /stores/slug-available?slug=` | user | `{ available, suggestions[] }` |
-| F-10 | `GET /stores/{storeId}/summary` | member:SUPPORT+ | Card data for My stores: counts, revenue 30 d, last order, health (`ok|warning`) |
+| F-09 | `GET /stores/slug-available?slug=` | user | `{ available, suggestions[] }` — **exists** |
+| F-10 | `GET /stores/{storeId}/summary` | member:SUPPORT+ | Card data for My stores: counts, revenue 30 d, last order, health (`ok|warning`) — **exists** |
 | F-11 | `POST /stores/compare` | user | `{ storeIds: [a,b] }` → both designs side by side plus per-factor differences and a combined similarity score (FE compare mode) |
 | F-12 | `GET /stores/{storeId}/thumbnail` | member:SUPPORT+ | PNG/WebP snapshot of the home page (headless render, cached; used instead of the scaled inert DOM thumbnail when the list is large) |
 | F-13 | `POST /stores/{storeId}/suspend` · `POST …/unsuspend` | admin | Platform-level suspension (storefront returns 503 page) |
@@ -478,7 +482,7 @@ FE: wizard Domain step (validator + registrar help + DNS records table), Admin �
 
 | ID | Method & path | Auth | Purpose |
 | --- | --- | --- | --- |
-| H-01 | `POST /domains/validate` | user | `{ domain }` → `{ valid, normalized, message, kind: "tn|com|…" }`. Same rules as `validateDomain` (no IPs, no platform subdomains, FQDN regex, `.tn` hint) |
+| H-01 | `POST /domains/validate` | user | `{ domain }` → `{ valid, normalized, message, kind: "tn|com|…" }`. Same rules as `validateDomain` (no IPs, no platform subdomains, FQDN regex, `.tn` hint) — **exists** |
 | H-02 | `POST /domains/availability` | user | `{ domain }` → `{ available, price?, currency?, suggestions[] }` (only for `mode: bought-through-platform`; simulated or registrar API) |
 | H-03 | `POST /stores/{storeId}/domain/purchase` | member:OWNER | Domain purchase through the platform. **Simulated payment**: returns `402`/`paymentRequired` unless a payment provider is configured; in demo mode records a fake order. FE: the "Demo payment" dialog in `steps.tsx` |
 | H-04 | `GET /stores/{storeId}/domain` | member:SUPPORT+ | `{ name, mode, registrar, dnsStatus, sslStatus, records[{type,host,value,ttl,status}], verifiedAt, sslIssuedAt, redirects{wwwToApex, httpToHttps} }` |
@@ -822,8 +826,8 @@ For the people running Storefront Studio itself. Auth: platform `ADMIN`. Every a
 | W-02 | `GET /actuator/info` | public | **exists** |
 | W-03 | `GET /actuator/**` | basic | **exists** (ACTUATOR user) |
 | W-04 | `GET /swagger-ui.html`, `GET /api-docs` | public (disable in prod) | **exists** |
-| W-05 | `GET /api/v1/version` | public | `{ version, commit, builtAt, env }` |
-| W-06 | `GET /api/v1/ping` | public | Cheap liveness for the frontend's "backend reachable" banner |
+| W-05 | `GET /api/v1/version` | public | **exists**: `{ version, commit, builtAt, env }` |
+| W-06 | `GET /api/v1/ping` | public | **exists**: cheap liveness for the frontend's "backend reachable" banner |
 | W-10 | `POST /webhooks/payments/{provider}` | signature | Payment provider callbacks → `order.paid` |
 | W-11 | `POST /webhooks/domains/{provider}` | signature | Registrar/DNS callbacks |
 | W-12 | `POST /webhooks/mail/{provider}` | signature | Bounce / complaint handling |

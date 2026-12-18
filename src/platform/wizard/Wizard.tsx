@@ -7,6 +7,10 @@ import { z } from "zod";
 import type { DesignConfig, SectionId } from "@/types/store";
 import { buildStore, clampSlogan, createDefaultDraft, type WizardData } from "@/lib/data/defaults";
 import { useStudioStore } from "@/store/useStudioStore";
+import { ApiError, apiEnabled, describeError, fieldErrors, newIdempotencyKey } from "@/api/client";
+import { fromDraftPayload, useDeleteDraft, useSaveDraft, useServerDraft } from "@/api/drafts";
+import { useServerUniqueness } from "@/api/design";
+import { useApiStores, useCreateStore } from "@/api/stores";
 import { useHydrated } from "@/store/useHydrated";
 import { hashPassword, generatePassword } from "@/lib/auth/password";
 import { validateDomain } from "@/lib/domain/validators";
@@ -113,16 +117,32 @@ function useWizardHistory(initial: WizardData) {
   };
 }
 
+interface KnownStore {
+  id: string;
+  name: string;
+  design: DesignConfig;
+}
+
+/** The caller's existing stores: from the API in API mode, from this browser otherwise. */
+function useKnownStores(): KnownStore[] {
+  const local = useStudioStore((s) => s.stores);
+  const remote = useApiStores();
+  return useMemo(
+    () =>
+      apiEnabled()
+        ? (remote.data ?? []).map((s) => ({ id: s.id, name: s.identity.name, design: s.design }))
+        : local.map((s) => ({ id: s.id, name: s.identity.name, design: s.design })),
+    [local, remote.data],
+  );
+}
+
 function UniquenessMeter({ design }: { design: DesignConfig }) {
-  const stores = useStudioStore((s) => s.stores);
+  const stores = useKnownStores();
   const score = computeUniqueness(
     design,
     stores.map((s) => s.design),
   );
-  const similar = mostSimilar(
-    design,
-    stores.map((s) => ({ id: s.id, name: s.identity.name, design: s.design })),
-  );
+  const similar = mostSimilar(design, stores);
   const color = score >= 70 ? "#237a57" : score >= 60 ? "#a15c08" : "#b3261e";
   return (
     <div
@@ -168,18 +188,39 @@ function UniquenessMeter({ design }: { design: DesignConfig }) {
 
 export default function Wizard() {
   const hydrated = useHydrated();
-  const draft = useStudioStore((s) => s.draft);
-  if (!hydrated)
+  const localDraft = useStudioStore((s) => s.draft);
+  const remote = useServerDraft();
+  const loading = !hydrated || (apiEnabled() && remote.isPending);
+  if (loading)
     return <div className="min-h-screen grid place-items-center muted">Preparing the studio…</div>;
+  if (apiEnabled()) {
+    const restored = remote.data ? fromDraftPayload(remote.data) : null;
+    return (
+      <WizardInner
+        initial={restored?.data ?? createDefaultDraft("perfume-beauty", "en")}
+        initialStep={restored?.step ?? 0}
+        resumed={Boolean(restored)}
+      />
+    );
+  }
   return (
     <WizardInner
-      initial={draft ?? createDefaultDraft("perfume-beauty", "en")}
-      resumed={Boolean(draft)}
+      initial={localDraft ?? createDefaultDraft("perfume-beauty", "en")}
+      initialStep={0}
+      resumed={Boolean(localDraft)}
     />
   );
 }
 
-function WizardInner({ initial, resumed }: { initial: WizardData; resumed: boolean }) {
+function WizardInner({
+  initial,
+  initialStep,
+  resumed,
+}: {
+  initial: WizardData;
+  initialStep: number;
+  resumed: boolean;
+}) {
   const navigate = useNavigate();
   const { data, set, undo, redo, canUndo, canRedo } = useWizardHistory({
     ...initial,
@@ -193,11 +234,15 @@ function WizardInner({ initial, resumed }: { initial: WizardData; resumed: boole
           : generatePassword(),
     },
   });
-  const stores = useStudioStore((s) => s.stores);
+  const stores = useKnownStores();
   const createStore = useStudioStore((s) => s.createStore);
   const saveDraft = useStudioStore((s) => s.saveDraft);
-  const [step, setStep] = useState(0);
-  const [seen, setSeen] = useState(0);
+  const saveRemoteDraft = useSaveDraft();
+  const deleteRemoteDraft = useDeleteDraft();
+  const createRemote = useCreateStore();
+  const idempotencyKey = useRef(newIdempotencyKey());
+  const [step, setStep] = useState(initialStep);
+  const [seen, setSeen] = useState(initialStep);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [verified, setVerified] = useState(false);
   const [pwMode, setPwMode] = useState<"generate" | "own">("generate");
@@ -235,6 +280,19 @@ function WizardInner({ initial, resumed }: { initial: WizardData; resumed: boole
   useEffect(() => {
     if (verified === false && data.domain.mode === "bought-through-platform") return;
   }, [verified, data.domain.mode]);
+
+  // API mode: every change is saved to the server draft (D-02) shortly after the user stops typing.
+  const firstRender = useRef(true);
+  const { mutate: persistDraft } = saveRemoteDraft;
+  useEffect(() => {
+    if (!apiEnabled()) return;
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    const timer = window.setTimeout(() => persistDraft({ data, step }), 1200);
+    return () => window.clearTimeout(timer);
+  }, [data, step, persistDraft]);
 
   // Keep a generated logo in sync with palette + settings.
   const palette = data.design.palette;
@@ -370,11 +428,33 @@ function WizardInner({ initial, resumed }: { initial: WizardData; resumed: boole
   const create = async () => {
     if (!validate(9) || !confirmed) return;
     setCreating(true);
-    const id = nanoid(10);
+    let id = nanoid(10);
+    if (apiEnabled()) {
+      try {
+        const created = await createRemote.mutateAsync({ data, key: idempotencyKey.current });
+        id = created.store.id;
+      } catch (err) {
+        setCreating(false);
+        // a network failure keeps the key so a retry is the same operation; anything else is a new attempt
+        if (!(err instanceof ApiError) || err.status !== 0) idempotencyKey.current = newIdempotencyKey();
+        const fields = fieldErrors(err);
+        if (err instanceof ApiError && err.code.startsWith("DOMAIN_")) {
+          setVerified(false);
+          setErrors({ domain: describeError(err) });
+          setStep(2);
+        } else if (Object.keys(fields).some((f) => f.startsWith("identity"))) {
+          setErrors(fields);
+          setStep(0);
+        }
+        toast.error(describeError(err));
+        return;
+      }
+    }
     const hash = await hashPassword(data.admin.password);
     const store = buildStore(data, id, hash, "provisioning");
     createStore(store);
-    saveDraft(null);
+    if (apiEnabled()) deleteRemoteDraft.mutate();
+    else saveDraft(null);
     void navigate({ to: "/create/provisioning/$id", params: { id } });
   };
 
@@ -486,6 +566,16 @@ function WizardInner({ initial, resumed }: { initial: WizardData; resumed: boole
                 type="button"
                 className="button button-outline button-sm"
                 onClick={() => {
+                  if (apiEnabled()) {
+                    saveRemoteDraft.mutate(
+                      { data, step },
+                      {
+                        onSuccess: () => toast.success("Draft saved. You can resume any time."),
+                        onError: (err) => toast.error(describeError(err)),
+                      },
+                    );
+                    return;
+                  }
                   saveDraft(data);
                   toast.success("Draft saved. You can resume any time.");
                 }}
@@ -725,12 +815,28 @@ function Review({
   setDevice: (d: Device) => void;
 }) {
   const p = design.palette;
+  const known = useKnownStores();
+  const serverScore = useServerUniqueness(
+    design,
+    known.map((k) => k.id),
+    apiEnabled(),
+  );
   return (
     <div style={{ display: "grid", gap: 18 }}>
       <div
         className="ui-grid-auto"
         style={{ gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))" }}
       >
+        {apiEnabled() ? (
+          <Block title="Uniqueness" step={5} goTo={goTo}>
+            <strong>
+              {serverScore.data ? `${serverScore.data.score} / 100` : serverScore.isError ? "Unavailable" : "Scoring…"}
+            </strong>
+            <span className="muted" style={{ fontSize: 13 }}>
+              {serverScore.data?.warnings[0] ?? "Checked by the server against your other stores."}
+            </span>
+          </Block>
+        ) : null}
         <Block title="Identity" step={0} goTo={goTo}>
           <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
             {data.identity.logoDataUrl ? (

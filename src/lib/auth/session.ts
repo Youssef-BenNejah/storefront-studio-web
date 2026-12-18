@@ -1,5 +1,14 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
+import { authApi } from "@/api/auth";
+import { useStudioStore } from "@/store/useStudioStore";
+import {
+  apiEnabled,
+  getAccessToken as clientAccessToken,
+  onSessionExpired,
+  setAccessToken,
+  type ApiUser,
+} from "@/api/client";
 
 /**
  * Platform sign-in for Storefront Studio.
@@ -7,7 +16,8 @@ import { hashPassword, verifyPassword } from "@/lib/auth/password";
  * Two modes:
  *  - API mode: when VITE_API_BASE_URL is defined, credentials go to the backend (`/api/v1/auth/*`,
  *    see docs/BACKEND-API.md). The access token is kept in memory only; the refresh token is the
- *    backend's HttpOnly cookie.
+ *    backend's HttpOnly cookie. On start the app calls `/auth/refresh` then `/auth/me`, so a reload
+ *    keeps the user signed in and nothing about the session is written to localStorage.
  *  - Local mode (default): accounts live in this browser (salted hash, Web Crypto). A public demo
  *    account is always available.
  */
@@ -24,6 +34,9 @@ interface Account {
 export interface SessionUser {
   email: string;
   name: string;
+  /** API mode only. */
+  id?: string;
+  emailVerified?: boolean;
 }
 interface AuthState {
   accounts: Account[];
@@ -31,23 +44,21 @@ interface AuthState {
 }
 
 const KEY = "storefront-studio-auth";
-const apiBase = (): string | null => {
-  const value = import.meta.env["VITE_API_BASE_URL"] as string | undefined;
-  return value === undefined ? null : value.replace(/\/$/, "");
-};
-export const usingApi = () => apiBase() !== null;
-
-let accessToken: string | null = null;
-export const getAccessToken = () => accessToken;
+export const usingApi = apiEnabled;
+export const getAccessToken = clientAccessToken;
 
 const empty: AuthState = { accounts: [], user: null };
 let state: AuthState = empty;
 let ready = false;
+let loaded = false;
+let bootstrapping: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
 function load() {
-  if (ready || typeof window === "undefined") return;
+  if (loaded || typeof window === "undefined") return;
+  loaded = true;
+  if (usingApi()) return; // API mode: the session comes from the refresh cookie, see `startSession`
   ready = true;
   try {
     const raw = window.localStorage.getItem(KEY);
@@ -64,10 +75,12 @@ function load() {
 }
 function save(next: AuthState) {
   state = next;
-  try {
-    window.localStorage.setItem(KEY, JSON.stringify(next));
-  } catch {
-    /* storage unavailable */
+  if (!usingApi()) {
+    try {
+      window.localStorage.setItem(KEY, JSON.stringify(next));
+    } catch {
+      /* storage unavailable */
+    }
   }
   emit();
 }
@@ -82,36 +95,65 @@ const getSnapshot = () => {
 };
 const getServerSnapshot = () => empty;
 
+/** API mode: the local store cache belongs to one account, so it never survives a sign-in, sign-out or expiry. */
+const accountListeners = new Set<() => void>();
+/** Called whenever the signed-in account changes (sign-in, sign-out, expiry): drop anything cached per user. */
+export function onAccountChange(listener: () => void): () => void {
+  accountListeners.add(listener);
+  return () => accountListeners.delete(listener);
+}
+const forgetLocalStores = () => {
+  if (!usingApi()) return;
+  useStudioStore.getState().resetDemo();
+  accountListeners.forEach((l) => l());
+};
+
 const clean = (email: string) => email.trim().toLowerCase();
 
-async function api<T>(path: string, body?: unknown): Promise<T> {
-  const res = await fetch(`${apiBase()}/api/v1/auth/${path}`, {
-    method: body === undefined ? "GET" : "POST",
-    credentials: "include",
-    headers: {
-      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-    },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-  const json = (await res.json().catch(() => null)) as {
-    data?: T;
-    detail?: string;
-    message?: string;
-  } | null;
-  if (!res.ok) throw new Error(json?.detail ?? json?.message ?? `Request failed (${res.status})`);
-  return json?.data as T;
+const toSessionUser = (user: ApiUser): SessionUser => ({
+  id: user.id,
+  email: user.email,
+  name: user.fullName?.trim() || user.email.split("@")[0] || "",
+  emailVerified: user.emailVerified ?? false,
+});
+
+let expiryHooked = false;
+/**
+ * API mode: restore the session once per page load (`/auth/refresh`, then `/auth/me`). `ready` turns true when
+ * that is settled, whatever the outcome. Safe to call many times (React strict mode, several consumers).
+ */
+export function startSession(): Promise<void> {
+  load();
+  if (!usingApi()) return Promise.resolve();
+  if (!expiryHooked) {
+    expiryHooked = true;
+    onSessionExpired(() => {
+      forgetLocalStores();
+      save({ ...state, user: null });
+    });
+  }
+  bootstrapping ??= (async () => {
+    try {
+      if (await authApi.refresh()) {
+        const me = await authApi.me();
+        state = { ...state, user: toSessionUser(me) };
+      }
+    } catch {
+      setAccessToken(null);
+    } finally {
+      ready = true;
+      emit();
+    }
+  })();
+  return bootstrapping;
 }
 
 export async function signIn(emailInput: string, password: string): Promise<SessionUser> {
   const email = clean(emailInput);
   if (usingApi()) {
-    const data = await api<{ accessToken: string; user: { email: string } }>("login", {
-      email,
-      password,
-    });
-    accessToken = data.accessToken;
-    const user = { email: data.user.email, name: data.user.email.split("@")[0] ?? "" };
+    const data = await authApi.login(email, password);
+    forgetLocalStores();
+    const user = toSessionUser(data.user);
     save({ ...state, user });
     return user;
   }
@@ -136,7 +178,7 @@ export async function signUp(
   const email = clean(emailInput);
   if (!PASSWORD_RULE.test(password)) throw new Error(PASSWORD_HINT);
   if (usingApi()) {
-    await api("register", { email, password });
+    await authApi.register({ email, password, fullName: name.trim() || undefined });
     return signIn(email, password);
   }
   if (email === DEMO_ACCOUNT.email || state.accounts.some((a) => a.email === email))
@@ -151,13 +193,23 @@ export async function signUp(
 export async function signOut() {
   if (usingApi()) {
     try {
-      await api("logout", {});
+      await authApi.logout();
     } catch {
       /* already signed out */
     }
   }
-  accessToken = null;
+  setAccessToken(null);
+  forgetLocalStores();
   save({ ...state, user: null });
+}
+
+/** Test helper: forget everything this module holds in memory. */
+export function resetSessionForTests() {
+  state = empty;
+  ready = false;
+  loaded = false;
+  bootstrapping = null;
+  setAccessToken(null);
 }
 
 /** `ready` is false until the stored session has been read (client only). */
@@ -168,6 +220,9 @@ export function useAuth() {
     () => ready,
     () => false,
   );
+  useEffect(() => {
+    void startSession();
+  }, []);
   const out = useCallback(() => signOut(), []);
   return { ready: isReady, user: snap.user, signIn, signUp, signOut: out };
 }

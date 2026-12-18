@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { EnsureStore } from "@/platform/chrome";
 import { SiteView } from "@/platform/SiteView";
 
 export const Route = createFileRoute("/site/$storeId/$")({
@@ -9,6 +10,10 @@ export const Route = createFileRoute("/site/$storeId/$")({
   component: function SiteSplat() {
     const { storeId, _splat } = Route.useParams();
     const { s } = Route.useSearch();
-    return <SiteView storeId={storeId} splat={_splat ?? ""} query={s} />;
+    return (
+      <EnsureStore id={storeId}>
+        <SiteView storeId={storeId} splat={_splat ?? ""} query={s} />
+      </EnsureStore>
+    );
   },
 });

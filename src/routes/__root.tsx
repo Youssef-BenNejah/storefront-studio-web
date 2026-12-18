@@ -13,6 +13,8 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { seedDemoStores } from "@/lib/seed/demo";
+import { apiEnabled } from "@/api/client";
+import { onAccountChange } from "@/lib/auth/session";
 import { useStudioStore } from "../store/useStudioStore";
 import { Toaster } from "sonner";
 
@@ -129,8 +131,13 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  // API mode: server data cached for one account must never be shown to the next one
+  useEffect(() => onAccountChange(() => queryClient.clear()), [queryClient]);
   useEffect(() => {
-    void Promise.resolve(useStudioStore.persist.rehydrate()).then(() => seedDemoStores());
+    void Promise.resolve(useStudioStore.persist.rehydrate()).then(async () => {
+      // API mode: stores come from the server, so the browser-only demo stores are not seeded
+      if (!apiEnabled()) await seedDemoStores();
+    });
   }, []);
 
   return (

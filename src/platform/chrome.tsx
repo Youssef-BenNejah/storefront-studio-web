@@ -1,5 +1,8 @@
-import { useEffect, type ReactNode } from "react";
-import { useAuth } from "@/lib/auth/session";
+import { useEffect, useState, type ReactNode } from "react";
+import { ensureLocalStore } from "@/api/stores";
+import { useHydrated } from "@/store/useHydrated";
+import { useAuth, usingApi } from "@/lib/auth/session";
+import { ChangePasswordDialog } from "./ChangePasswordDialog";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { LogOut } from "lucide-react";
 
@@ -53,6 +56,7 @@ export function PlatformNav({ light = false }: { light?: boolean }) {
         >
           Create a store
         </Link>
+        {user && usingApi() ? <ChangePasswordDialog /> : null}
         {user ? (
           <button
             type="button"
@@ -79,5 +83,31 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   }, [ready, user, navigate]);
   if (!ready || !user)
     return <div className="min-h-screen grid place-items-center muted">Loading…</div>;
+  return <>{children}</>;
+}
+
+/**
+ * API mode: loads the store from the server into the local cache before the storefront, admin or provisioning
+ * screens render it (they still read the local cache until phase 3). Local mode renders children at once.
+ */
+export function EnsureStore({ id, children }: { id: string; children: ReactNode }) {
+  const { ready, user } = useAuth();
+  const hydrated = useHydrated();
+  const [settled, setSettled] = useState(!usingApi());
+  useEffect(() => {
+    if (!usingApi() || !hydrated || !ready) return;
+    if (!user) {
+      setSettled(true);
+      return;
+    }
+    let alive = true;
+    void ensureLocalStore(id)
+      .catch(() => false)
+      .then(() => alive && setSettled(true));
+    return () => {
+      alive = false;
+    };
+  }, [id, hydrated, ready, user]);
+  if (!settled) return <div className="min-h-screen grid place-items-center muted">Loading…</div>;
   return <>{children}</>;
 }

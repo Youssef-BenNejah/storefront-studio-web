@@ -26,13 +26,14 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import type { BusinessType, Currency, Language } from "@/types/store";
-import { businessTypes } from "@/lib/data/catalogs";
+import { useBusinessTypes, useFontPairs } from "@/api/reference";
+import { ApiError, apiEnabled, describeError } from "@/api/client";
+import { storeApi } from "@/api/stores";
 import { clampSlogan, createDefaultDesign, type WizardData } from "@/lib/data/defaults";
 import { countries, currencies, domainSuggestions, registrars } from "@/lib/data/countries";
 import { dnsRecords, validateDomain } from "@/lib/domain/validators";
 import { generatePassword, passwordStrength } from "@/lib/auth/password";
 import { logoIcons, monogramFonts, processLogoFile } from "@/lib/art/logos";
-import { fontPairs } from "@/lib/design/fonts";
 import { Choice, Field, Panel, Range, Switch } from "../ui";
 import { ContentPanel } from "./DesignPanels";
 
@@ -67,6 +68,7 @@ const typeIcon: Record<BusinessType, ReactNode> = {
 
 /* ---------- 1. Identity ---------- */
 export function IdentityStep({ data, setData, errors }: StepProps) {
+  const businessTypeList = useBusinessTypes();
   const id = data.identity;
   const [q, setQ] = useState(id.country);
   const [open, setOpen] = useState(false);
@@ -143,7 +145,7 @@ export function IdentityStep({ data, setData, errors }: StepProps) {
           className="ui-grid-auto"
           style={{ gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))" }}
         >
-          {businessTypes.map((b) => (
+          {businessTypeList.map((b) => (
             <button
               key={b.id}
               type="button"
@@ -285,7 +287,8 @@ export function LogoStep({
       setError((e as Error).message);
     }
   };
-  const headings = [...new Set(fontPairs.map((f) => f.heading))];
+  const pairs = useFontPairs();
+  const headings = [...new Set(pairs.map((f) => f.heading))];
   return (
     <div style={{ display: "grid", gap: 20 }}>
       <div
@@ -513,7 +516,7 @@ export function DomainStep({
   const registrar = registrars.find((r) => r.id === d.registrar) ?? registrars[0]!;
   const patch = (p: Partial<WizardData["domain"]>) =>
     setData((x) => ({ ...x, domain: { ...x.domain, ...p } }));
-  const run = () => {
+  const run = async () => {
     const r = validateDomain(d.name);
     if (!r.valid) {
       setCheck({ state: "bad", message: r.message });
@@ -521,6 +524,31 @@ export function DomainStep({
       return;
     }
     setCheck({ state: "checking", message: "Checking domain…" });
+    if (apiEnabled()) {
+      // H-01: the server is the authority (format, blocked platforms, and whether another store has it)
+      try {
+        const res = await storeApi.validateDomain(d.name);
+        if (!res.valid || res.available === false) {
+          setCheck({ state: "bad", message: res.message });
+          setVerified(false);
+          return;
+        }
+        setCheck({
+          state: res.domain?.endsWith(".tn") ? "warn" : "ok",
+          message: res.message,
+        });
+        setVerified(true);
+        if (res.domain) patch({ name: res.domain });
+        return;
+      } catch (err) {
+        if (!(err instanceof ApiError) || err.status !== 0) {
+          setCheck({ state: "bad", message: describeError(err) });
+          setVerified(false);
+          return;
+        }
+        // offline: fall through to the local check below
+      }
+    }
     window.setTimeout(
       () => {
         const tn = r.domain?.endsWith(".tn");
@@ -533,7 +561,7 @@ export function DomainStep({
         setVerified(true);
         if (r.domain) patch({ name: r.domain });
       },
-      1200 + Math.random() * 800,
+      apiEnabled() ? 0 : 1200 + Math.random() * 800,
     );
   };
   const copy = (text: string) => {
@@ -1014,7 +1042,7 @@ export function ExtrasStep({
         <p className="muted" style={{ fontSize: 12.5 }}>
           {data.productCount === 0
             ? "You will start with an empty catalog."
-            : `${data.productCount} products across ${businessTypes.length > 0 ? "6–8" : ""} categories, written for your business type.`}
+            : `${data.productCount} products across 6–8 categories, written for your business type.`}
         </p>
       </Panel>
     </div>
