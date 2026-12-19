@@ -57,6 +57,6 @@ error, reorder categories, create discount, search customers. Reload to confirm 
 
 ## Definition of done
 
-- [ ] `verify` + Postman green, isolation + role tests present
-- [ ] Products, Categories, Customers, Discounts admin pages fully on API
-- [ ] `status.md` updated; report delivered; waiting for OK
+- [x] `verify` + Postman green, isolation + role tests present
+- [x] Products, Categories, Customers, Discounts admin pages fully on API
+- [x] `status.md` updated; report delivered; waiting for OK

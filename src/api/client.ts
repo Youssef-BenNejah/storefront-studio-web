@@ -184,6 +184,8 @@ export interface RequestOptions {
   idempotencyKey?: boolean | string;
   headers?: Record<string, string>;
   signal?: AbortSignal;
+  /** Multipart upload; the browser sets the boundary. Use instead of `body`. */
+  form?: FormData;
 }
 
 async function send(path: string, opts: RequestOptions): Promise<Response> {
@@ -192,7 +194,7 @@ async function send(path: string, opts: RequestOptions): Promise<Response> {
     "X-Request-Id": newRequestId(),
     ...opts.headers,
   };
-  if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+  if (opts.body !== undefined && !opts.form) headers["Content-Type"] = "application/json";
   if (opts.auth !== false && accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
   if (opts.idempotencyKey) {
     headers["Idempotency-Key"] =
@@ -200,10 +202,14 @@ async function send(path: string, opts: RequestOptions): Promise<Response> {
   }
   try {
     return await fetch(url(path), {
-      method: opts.method ?? (opts.body === undefined ? "GET" : "POST"),
+      method: opts.method ?? (opts.body === undefined && !opts.form ? "GET" : "POST"),
       credentials: "include",
       headers,
-      ...(opts.body === undefined ? {} : { body: JSON.stringify(opts.body) }),
+      ...(opts.form
+        ? { body: opts.form }
+        : opts.body === undefined
+          ? {}
+          : { body: JSON.stringify(opts.body) }),
       ...(opts.signal ? { signal: opts.signal } : {}),
     });
   } catch (cause) {
@@ -216,8 +222,8 @@ async function send(path: string, opts: RequestOptions): Promise<Response> {
   }
 }
 
-/** Calls `/api/v1{path}` and returns the unwrapped `data` (or `undefined` for 204). */
-export async function request<T = void>(path: string, opts: RequestOptions = {}): Promise<T> {
+/** Sends the request, retrying once after a silent refresh on 401. Returns the raw response. */
+async function exchange(path: string, opts: RequestOptions): Promise<Response> {
   // a generated key must survive the retry, otherwise the retry would be a second operation
   const stable: RequestOptions = opts.idempotencyKey === true
     ? { ...opts, idempotencyKey: newIdempotencyKey() }
@@ -234,6 +240,19 @@ export async function request<T = void>(path: string, opts: RequestOptions = {})
     }
   }
 
+  return res;
+}
+
+/** Downloads a file (CSV export...) with the bearer token. Throws `ApiError` on a problem response. */
+export async function requestBlob(path: string, opts: RequestOptions = {}): Promise<Blob> {
+  const res = await exchange(path, opts);
+  if (!res.ok) throw toApiError(res, await readJson(res));
+  return res.blob();
+}
+
+/** Calls `/api/v1{path}` and returns the unwrapped `data` (or `undefined` for 204). */
+export async function request<T = void>(path: string, opts: RequestOptions = {}): Promise<T> {
+  const res = await exchange(path, opts);
   if (res.status === 204 || res.status === 205) return undefined as T;
   const body = await readJson(res);
   if (!res.ok) throw toApiError(res, body);

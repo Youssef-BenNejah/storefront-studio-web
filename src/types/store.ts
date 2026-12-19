@@ -34,8 +34,11 @@ export interface ArtDescriptor {
   variant: number;
   view: number;
   colors: [string, string, string];
-  /** Optional uploaded image (data URL) that replaces the generated art. */
+  /** Optional uploaded image (data URL, or the API media URL) that replaces the generated art. */
   src?: string;
+  /** API mode: the uploaded media asset behind `src`. */
+  assetId?: string;
+  alt?: string;
 }
 
 export interface Variant {
@@ -70,6 +73,10 @@ export interface Category {
   name: string;
   description: string;
   art: ArtDescriptor;
+  /** API mode only: hidden categories stay out of the storefront. */
+  visible?: boolean;
+  /** API mode only: number of products the server counts in it. */
+  productCount?: number;
 }
 
 export interface CartLine {

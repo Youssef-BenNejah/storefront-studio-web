@@ -1,12 +1,24 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Copy, Download, ImagePlus, Plus, Search, Trash2, Upload } from "lucide-react";
 import { nanoid } from "nanoid";
 import { toast } from "sonner";
 import { z } from "zod";
-import type { Product, Variant } from "@/types/store";
+import type { ArtDescriptor, Category, Product, Variant } from "@/types/store";
 import { useStudioStore } from "@/store/useStudioStore";
 import { artUrl } from "@/storefront/ctx";
 import { downloadBlob } from "@/lib/download";
+import { apiEnabled, describeError, fieldErrors } from "@/api/client";
+import {
+  catalogApi,
+  categoryFromApi,
+  fallbackArt,
+  productFromApi,
+  productToRequest,
+  useApiCategories,
+  useCatalogMutation,
+  useProductList,
+  type ProductQuery,
+} from "@/api/catalog";
 import {
   Confirm,
   Drawer,
@@ -24,7 +36,7 @@ const slugify = (s: string) =>
   s
     .toLowerCase()
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[̀-ͯ]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 const schema = z.object({
@@ -34,64 +46,282 @@ const schema = z.object({
   sku: z.string().trim().min(1, "Enter a SKU"),
 });
 
-export default function Products({ store, storeId }: PageProps) {
+const PAGE_SIZE = 20;
+const SORTS: { value: string; label: string }[] = [
+  { value: "-createdAt", label: "Newest first" },
+  { value: "title", label: "Title A to Z" },
+  { value: "price", label: "Price: low to high" },
+  { value: "-price", label: "Price: high to low" },
+  { value: "stock", label: "Stock: low to high" },
+];
+
+/** What the table and the drawer need, whichever place the data lives in (browser state or the API). */
+interface ProductsSource {
+  ready: boolean;
+  error: string | null;
+  retry: () => void;
+  rows: Product[];
+  total: number;
+  page: number;
+  totalPages: number;
+  setPage: (p: number) => void;
+  categories: Category[];
+  /** Resolves when saved; rejects with an `ApiError` the form turns into field errors. */
+  save: (p: Product, isNew: boolean) => Promise<void>;
+  setStatus: (p: Product, status: Product["status"]) => Promise<void>;
+  remove: (ids: string[]) => Promise<void>;
+  duplicate: (p: Product) => Promise<void>;
+  unpublish: (ids: string[]) => Promise<void>;
+  exportCsv: () => Promise<void>;
+  /** API mode only: uploads one image and returns the art the product keeps. */
+  upload?: (file: File) => Promise<ArtDescriptor>;
+  /** Unknown to the table until the server answers, so the count line says "products" either way. */
+  totalAll: number;
+}
+
+interface Filters {
+  q: string;
+  cat: string;
+  st: string;
+  stock: string;
+  sort: string;
+}
+
+function useDebounced<T>(value: T, ms = 300): T {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const t = window.setTimeout(() => setV(value), ms);
+    return () => window.clearTimeout(t);
+  }, [value, ms]);
+  return v;
+}
+
+// ---------------------------------------------------------------- local (browser-only) data source
+
+function useLocalSource({ store, storeId }: PageProps, f: Filters): ProductsSource {
   const ready = useLatency("products");
   const save = useStudioStore((s) => s.saveProduct);
   const del = useStudioStore((s) => s.deleteProduct);
-  const [q, setQ] = useState("");
-  const [cat, setCat] = useState("all");
-  const [st, setSt] = useState("all");
+  const [page, setPage] = useState(1);
+  const all = store.catalog.products;
+  const rows = useMemo(() => {
+    const filtered = all.filter(
+      (p) =>
+        (f.cat === "all" || p.categoryId === f.cat) &&
+        (f.st === "all" || p.status === f.st) &&
+        (f.stock === "all" ||
+          (f.stock === "out" ? p.stock === 0 : f.stock === "low" ? p.stock > 0 && p.stock <= 5 : p.stock > 0)) &&
+        (!f.q || `${p.title} ${p.sku}`.toLowerCase().includes(f.q.toLowerCase())),
+    );
+    const key = f.sort.replace(/^-/, "") as "title" | "price" | "stock" | "createdAt";
+    const dir = f.sort.startsWith("-") ? -1 : 1;
+    if (key === "createdAt") return f.sort.startsWith("-") ? filtered : [...filtered].reverse();
+    return [...filtered].sort((a, b) =>
+      key === "title" ? dir * a.title.localeCompare(b.title) : dir * (a[key] - b[key]),
+    );
+  }, [all, f]);
+  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const current = Math.min(page, totalPages);
+  return {
+    ready,
+    error: null,
+    retry: () => undefined,
+    rows: rows.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE),
+    total: rows.length,
+    totalAll: all.length,
+    page: current,
+    totalPages,
+    setPage,
+    categories: store.catalog.categories,
+    save: async (p) => {
+      save(storeId, p);
+    },
+    setStatus: async (p, status) => {
+      save(storeId, { ...p, status });
+    },
+    remove: async (ids) => {
+      ids.forEach((id) => del(storeId, id));
+    },
+    duplicate: async (p) => {
+      save(storeId, {
+        ...p,
+        id: nanoid(8),
+        slug: `${p.slug}-copy`,
+        title: `${p.title} (copy)`,
+        sku: `${p.sku}-C`,
+        status: "draft",
+      });
+    },
+    unpublish: async (ids) => {
+      ids.forEach((id) => {
+        const p = all.find((x) => x.id === id);
+        if (p) save(storeId, { ...p, status: "draft" });
+      });
+    },
+    exportCsv: async () => {
+      const lines = all.map((p) =>
+        [p.sku, p.title, p.price, p.stock, p.status]
+          .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+          .join(","),
+      );
+      downloadBlob(
+        new Blob([["SKU,Title,Price,Stock,Status", ...lines].join("\n")], { type: "text/csv" }),
+        `${store.domain.name}-products.csv`,
+      );
+    },
+  };
+}
+
+// ---------------------------------------------------------------- API data source
+
+function useApiSource({ store, storeId }: PageProps, f: Filters): ProductsSource {
+  const [page, setPage] = useState(1);
+  const q = useDebounced(f.q);
+  // a new filter always starts on the first page
+  useEffect(() => setPage(1), [q, f.cat, f.st, f.stock, f.sort]);
+  const params: ProductQuery = {
+    q,
+    categoryId: f.cat,
+    status: f.st,
+    stock: f.stock === "all" ? "" : (f.stock as ProductQuery["stock"]),
+    sort: f.sort,
+    page,
+    pageSize: PAGE_SIZE,
+  };
+  const list = useProductList(storeId, params);
+  const cats = useApiCategories(storeId);
+  const palette = [store.design.palette.primary, store.design.palette.accent, store.design.palette.surfaceAlt];
+  const fallback = fallbackArt(store.identity.businessType, palette);
+  const categories = useMemo(
+    () => (cats.data ?? []).map((c) => categoryFromApi(c, fallback)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cats.data, store.design.palette],
+  );
+  const create = useCatalogMutation(storeId, (p: Product) =>
+    catalogApi.products.create(storeId, productToRequest(p)),
+  );
+  const replace = useCatalogMutation(storeId, (p: Product) =>
+    catalogApi.products.replace(storeId, p.id, productToRequest(p)),
+  );
+  const patch = useCatalogMutation(storeId, (i: { id: string; body: Record<string, unknown> }) =>
+    catalogApi.products.patch(storeId, i.id, i.body),
+  );
+  const dup = useCatalogMutation(storeId, (id: string) => catalogApi.products.duplicate(storeId, id));
+  const bulk = useCatalogMutation(storeId, (i: { ids: string[]; action: string }) =>
+    catalogApi.products.bulk(storeId, i.ids, i.action),
+  );
+  const rows = useMemo(
+    () => (list.data?.items ?? []).map((p) => productFromApi(p, fallback)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [list.data, store.design.palette],
+  );
+  const reportBulk = (r: { succeeded: string[]; failed: { message: string }[] }) => {
+    if (r.failed.length) {
+      throw new Error(
+        `${r.succeeded.length} done, ${r.failed.length} failed: ${r.failed[0]?.message ?? ""}`,
+      );
+    }
+  };
+  return {
+    ready: !list.isPending,
+    error: list.error ? describeError(list.error) : null,
+    retry: () => void list.refetch(),
+    rows,
+    total: list.data?.total ?? 0,
+    totalAll: list.data?.total ?? 0,
+    page,
+    totalPages: Math.max(1, list.data?.totalPages ?? 1),
+    setPage,
+    categories,
+    save: async (p, isNew) => {
+      await (isNew ? create.mutateAsync(p) : replace.mutateAsync(p));
+    },
+    setStatus: async (p, status) => {
+      await patch.mutateAsync({ id: p.id, body: { status } });
+    },
+    remove: async (ids) => reportBulk(await bulk.mutateAsync({ ids, action: "delete" })),
+    duplicate: async (p) => {
+      await dup.mutateAsync(p.id);
+    },
+    unpublish: async (ids) => reportBulk(await bulk.mutateAsync({ ids, action: "unpublish" })),
+    exportCsv: async () => {
+      downloadBlob(
+        await catalogApi.products.export(storeId, params),
+        `${store.domain.name}-products.csv`,
+      );
+    },
+    upload: async (file) => {
+      const asset = await catalogApi.media.upload(storeId, file, "product");
+      return { ...fallback, src: asset.url, assetId: asset.id };
+    },
+  };
+}
+
+const useProductsSource = apiEnabled() ? useApiSource : useLocalSource;
+
+// ---------------------------------------------------------------- page
+
+export default function Products(props: PageProps) {
+  const { store } = props;
+  const [filters, setFilters] = useState<Filters>({
+    q: "",
+    cat: "all",
+    st: "all",
+    stock: "all",
+    sort: "-createdAt",
+  });
+  const patch = (p: Partial<Filters>) => setFilters((f) => ({ ...f, ...p }));
+  const src = useProductsSource(props, filters);
   const [edit, setEdit] = useState<Product | "new" | null>(null);
   const [rm, setRm] = useState<Product | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
-  const rows = useMemo(
-    () =>
-      store.catalog.products.filter(
-        (p) =>
-          (cat === "all" || p.categoryId === cat) &&
-          (st === "all" || p.status === st) &&
-          (!q || `${p.title} ${p.sku}`.toLowerCase().includes(q.toLowerCase())),
-      ),
-    [store.catalog.products, q, cat, st],
-  );
-  const toggleStatus = (p: Product) =>
-    save(storeId, { ...p, status: p.status === "active" ? "draft" : "active" });
-  const csv = () => {
-    const lines = store.catalog.products.map((p) =>
-      [p.sku, p.title, p.price, p.stock, p.status]
-        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
-        .join(","),
-    );
-    downloadBlob(
-      new Blob([["SKU,Title,Price,Stock,Status", ...lines].join("\n")], { type: "text/csv" }),
-      `${store.domain.name}-products.csv`,
-    );
+  const [busy, setBusy] = useState(false);
+  const run = async (job: () => Promise<void>, ok?: string) => {
+    setBusy(true);
+    try {
+      await job();
+      if (ok) toast.success(ok);
+    } catch (err) {
+      toast.error(describeError(err));
+    } finally {
+      setBusy(false);
+    }
   };
-  const dup = (p: Product) => {
-    save(storeId, {
-      ...p,
-      id: nanoid(8),
-      slug: `${p.slug}-copy`,
-      title: `${p.title} (copy)`,
-      sku: `${p.sku}-C`,
-      status: "draft",
-    });
-    toast.success("Product duplicated as draft");
-  };
-  if (!ready)
+  const catName = (id: string) => src.categories.find((c) => c.id === id)?.name;
+  if (!src.ready)
     return (
       <div className="ad-page">
         <Skeleton />
       </div>
     );
+  if (src.error)
+    return (
+      <div className="ad-page">
+        <Empty
+          title="Couldn’t load products"
+          text={src.error}
+          action={
+            <button type="button" className="ad-btn primary" onClick={src.retry}>
+              Try again
+            </button>
+          }
+        />
+      </div>
+    );
+  const filtered = filters.q || filters.cat !== "all" || filters.st !== "all" || filters.stock !== "all";
   return (
     <div className="ad-page">
       <PageHead
         title="Products"
-        sub={`${store.catalog.products.length} products`}
+        sub={`${src.totalAll} products`}
         actions={
           <>
-            <button type="button" className="ad-btn" onClick={csv}>
+            <button
+              type="button"
+              className="ad-btn"
+              disabled={busy}
+              onClick={() => void run(src.exportCsv)}
+            >
               <Download size={15} />
               Export CSV
             </button>
@@ -119,19 +349,19 @@ export default function Products({ store, storeId }: PageProps) {
               style={{ paddingInlineStart: 32 }}
               placeholder="Search by title or SKU"
               aria-label="Search products"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
+              value={filters.q}
+              onChange={(e) => patch({ q: e.target.value })}
             />
           </div>
           <select
             className="ad-input"
             style={{ width: 170 }}
             aria-label="Category"
-            value={cat}
-            onChange={(e) => setCat(e.target.value)}
+            value={filters.cat}
+            onChange={(e) => patch({ cat: e.target.value })}
           >
             <option value="all">All categories</option>
-            {store.catalog.categories.map((c) => (
+            {src.categories.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
@@ -141,12 +371,37 @@ export default function Products({ store, storeId }: PageProps) {
             className="ad-input"
             style={{ width: 130 }}
             aria-label="Status"
-            value={st}
-            onChange={(e) => setSt(e.target.value)}
+            value={filters.st}
+            onChange={(e) => patch({ st: e.target.value })}
           >
             <option value="all">Any status</option>
             <option value="active">Active</option>
             <option value="draft">Draft</option>
+          </select>
+          <select
+            className="ad-input"
+            style={{ width: 130 }}
+            aria-label="Stock"
+            value={filters.stock}
+            onChange={(e) => patch({ stock: e.target.value })}
+          >
+            <option value="all">Any stock</option>
+            <option value="in">In stock</option>
+            <option value="low">Low stock</option>
+            <option value="out">Out of stock</option>
+          </select>
+          <select
+            className="ad-input"
+            style={{ width: 160 }}
+            aria-label="Sort"
+            value={filters.sort}
+            onChange={(e) => patch({ sort: e.target.value })}
+          >
+            {SORTS.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
           </select>
         </div>
         {picked.length ? (
@@ -158,24 +413,26 @@ export default function Products({ store, storeId }: PageProps) {
             <button
               type="button"
               className="ad-btn sm"
-              onClick={() => {
-                picked.forEach((id) => {
-                  const p = store.catalog.products.find((x) => x.id === id);
-                  if (p) save(storeId, { ...p, status: "draft" });
-                });
-                setPicked([]);
-              }}
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  await src.unpublish(picked);
+                  setPicked([]);
+                })
+              }
             >
               Set to draft
             </button>
             <button
               type="button"
               className="ad-btn sm danger"
-              onClick={() => {
-                picked.forEach((id) => del(storeId, id));
-                setPicked([]);
-                toast.success("Products deleted");
-              }}
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  await src.remove(picked);
+                  setPicked([]);
+                }, "Products deleted")
+              }
             >
               Delete
             </button>
@@ -195,7 +452,7 @@ export default function Products({ store, storeId }: PageProps) {
               </tr>
             </thead>
             <tbody>
-              {rows.map((p) => (
+              {src.rows.map((p) => (
                 <tr key={p.id}>
                   <td>
                     <input
@@ -235,7 +492,7 @@ export default function Products({ store, storeId }: PageProps) {
                       </span>
                     </button>
                   </td>
-                  <td>{store.catalog.categories.find((c) => c.id === p.categoryId)?.name}</td>
+                  <td>{catName(p.categoryId)}</td>
                   <td>
                     {money(store, p.price)}
                     {p.compareAtPrice ? (
@@ -254,7 +511,12 @@ export default function Products({ store, storeId }: PageProps) {
                       type="button"
                       style={{ background: "none", border: 0 }}
                       aria-label={`Toggle status of ${p.title}`}
-                      onClick={() => toggleStatus(p)}
+                      disabled={busy}
+                      onClick={() =>
+                        void run(() =>
+                          src.setStatus(p, p.status === "active" ? "draft" : "active"),
+                        )
+                      }
                     >
                       <Pill kind={p.status === "active" ? "active" : "draft"}>{p.status}</Pill>
                     </button>
@@ -264,7 +526,8 @@ export default function Products({ store, storeId }: PageProps) {
                       type="button"
                       className="ad-ic"
                       aria-label={`Duplicate ${p.title}`}
-                      onClick={() => dup(p)}
+                      disabled={busy}
+                      onClick={() => void run(() => src.duplicate(p), "Product duplicated as draft")}
                     >
                       <Copy size={15} />
                     </button>
@@ -281,18 +544,16 @@ export default function Products({ store, storeId }: PageProps) {
               ))}
             </tbody>
           </table>
-          {rows.length === 0 ? (
+          {src.rows.length === 0 ? (
             <Empty
-              title={
-                store.catalog.products.length === 0 ? "Your catalog is empty" : "No products match"
-              }
+              title={!filtered && src.totalAll === 0 ? "Your catalog is empty" : "No products match"}
               text={
-                store.catalog.products.length === 0
+                !filtered && src.totalAll === 0
                   ? "Add your first product to start selling."
                   : "Try different filters."
               }
               action={
-                store.catalog.products.length === 0 ? (
+                !filtered && src.totalAll === 0 ? (
                   <button type="button" className="ad-btn primary" onClick={() => setEdit("new")}>
                     <Plus size={15} />
                     Add product
@@ -302,11 +563,36 @@ export default function Products({ store, storeId }: PageProps) {
             />
           ) : null}
         </div>
+        {src.totalPages > 1 ? (
+          <div className="ad-toolbar" style={{ justifyContent: "space-between" }}>
+            <span className="ad-sub">
+              Page {src.page} of {src.totalPages} · {src.total} products
+            </span>
+            <span style={{ display: "flex", gap: 8 }}>
+              <button
+                type="button"
+                className="ad-btn sm"
+                disabled={src.page <= 1}
+                onClick={() => src.setPage(src.page - 1)}
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                className="ad-btn sm"
+                disabled={src.page >= src.totalPages}
+                onClick={() => src.setPage(src.page + 1)}
+              >
+                Next
+              </button>
+            </span>
+          </div>
+        ) : null}
       </div>
       {edit ? (
         <ProductForm
           store={store}
-          storeId={storeId}
+          source={src}
           product={edit === "new" ? null : edit}
           onClose={() => setEdit(null)}
         />
@@ -318,9 +604,9 @@ export default function Products({ store, storeId }: PageProps) {
           action="Delete product"
           onNo={() => setRm(null)}
           onYes={() => {
-            del(storeId, rm.id);
-            toast.success("Product deleted");
+            const target = rm;
             setRm(null);
+            void run(() => src.remove([target.id]), "Product deleted");
           }}
         />
       ) : null}
@@ -328,23 +614,28 @@ export default function Products({ store, storeId }: PageProps) {
   );
 }
 
+// ---------------------------------------------------------------- drawer form
+
+/** The server's field names as the form's own keys. */
+const FORM_FIELD: Record<string, string> = { compareAtPrice: "compare" };
+
 function ProductForm({
   store,
-  storeId,
+  source,
   product,
   onClose,
 }: {
   store: PageProps["store"];
-  storeId: string;
+  source: ProductsSource;
   product: Product | null;
   onClose: () => void;
 }) {
-  const save = useStudioStore((s) => s.saveProduct);
   const kind = store.identity.businessType;
+  const categories = source.categories;
   const [p, setP] = useState<Product>(
     () =>
       product ?? {
-        id: nanoid(8),
+        id: apiEnabled() ? "" : nanoid(8),
         slug: "",
         title: "",
         description: "",
@@ -352,7 +643,7 @@ function ProductForm({
         compareAtPrice: null,
         stock: 10,
         sku: `SKU-${Math.floor(1000 + Math.random() * 9000)}`,
-        categoryId: store.catalog.categories[0]?.id ?? "",
+        categoryId: categories[0]?.id ?? "",
         images: [
           {
             kind,
@@ -375,11 +666,29 @@ function ProductForm({
       },
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const [tag, setTag] = useState("");
   const set = (patch: Partial<Product>) => setP((x) => ({ ...x, ...patch }));
-  const upload = (f?: File) => {
+  const upload = async (f?: File) => {
     if (!f) return;
+    if (source.upload) {
+      if (f.size > 5 * 1024 * 1024) {
+        toast.error("Image must be under 5 MB");
+        return;
+      }
+      setUploading(true);
+      try {
+        const art = await source.upload(f);
+        setP((x) => ({ ...x, images: [...x.images, art] }));
+      } catch (err) {
+        toast.error(describeError(err));
+      } finally {
+        setUploading(false);
+      }
+      return;
+    }
     if (f.size > 1.5 * 1024 * 1024) {
       toast.error("Image must be under 1.5 MB");
       return;
@@ -388,24 +697,40 @@ function ProductForm({
     r.onload = () => set({ images: [...p.images, { ...p.images[0]!, src: String(r.result) }] });
     r.readAsDataURL(f);
   };
-  const submit = () => {
+  const submit = async () => {
     const r = schema.safeParse({ title: p.title, price: p.price, stock: p.stock, sku: p.sku });
     const e: Record<string, string> = {};
     if (!r.success) for (const i of r.error.issues) e[String(i.path[0])] ??= i.message;
-    if (store.catalog.products.some((x) => x.sku === p.sku && x.id !== p.id))
+    if (!apiEnabled() && store.catalog.products.some((x) => x.sku === p.sku && x.id !== p.id))
       e["sku"] = "This SKU is already used";
     if (p.compareAtPrice !== null && p.compareAtPrice <= p.price)
       e["compare"] = "Must be higher than the price";
     setErrors(e);
     if (Object.keys(e).length) return;
-    save(storeId, {
-      ...p,
-      slug: p.slug || slugify(p.title),
-      seoTitle: p.seoTitle || p.title,
-      seoDescription: p.seoDescription || p.description.slice(0, 150),
-    });
-    toast.success(product ? "Product saved" : "Product added");
-    onClose();
+    setSaving(true);
+    try {
+      await source.save(
+        {
+          ...p,
+          // the server derives (and de-duplicates) the slug of an API product
+          slug: p.slug || (apiEnabled() ? "" : slugify(p.title)),
+          seoTitle: p.seoTitle || p.title,
+          seoDescription: p.seoDescription || p.description.slice(0, 150),
+        },
+        !product,
+      );
+      toast.success(product ? "Product saved" : "Product added");
+      onClose();
+    } catch (err) {
+      // 400/409 carry errors[] naming the fields; show them next to the inputs, keep the drawer open
+      const server = fieldErrors(err);
+      const mapped: Record<string, string> = {};
+      for (const [k, v] of Object.entries(server)) mapped[FORM_FIELD[k] ?? k.split(/[.[]/)[0]!] ??= v;
+      if (Object.keys(mapped).length) setErrors(mapped);
+      else toast.error(describeError(err));
+    } finally {
+      setSaving(false);
+    }
   };
   const setVariant = (i: number, v: Variant) =>
     set({ variants: p.variants.map((x, j) => (j === i ? v : x)) });
@@ -418,8 +743,13 @@ function ProductForm({
           <button type="button" className="ad-btn" onClick={onClose}>
             Cancel
           </button>
-          <button type="button" className="ad-btn primary" onClick={submit}>
-            Save product
+          <button
+            type="button"
+            className="ad-btn primary"
+            disabled={saving || uploading}
+            onClick={() => void submit()}
+          >
+            {saving ? "Saving…" : "Save product"}
           </button>
         </>
       }
@@ -479,14 +809,23 @@ function ProductForm({
           />
         </F>
       </div>
+      {errors["slug"] ? (
+        <F label="Slug" error={errors["slug"]}>
+          <input
+            className="ad-input"
+            value={p.slug}
+            onChange={(e) => set({ slug: e.target.value })}
+          />
+        </F>
+      ) : null}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-        <F label="Category">
+        <F label="Category" error={errors["categoryId"]}>
           <select
             className="ad-input"
             value={p.categoryId}
             onChange={(e) => set({ categoryId: e.target.value })}
           >
-            {store.catalog.categories.map((c) => (
+            {categories.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
@@ -549,21 +888,28 @@ function ProductForm({
               background: "none",
             }}
             aria-label="Upload image"
+            disabled={uploading}
             onClick={() => file.current?.click()}
           >
-            <ImagePlus size={20} />
+            {uploading ? "…" : <ImagePlus size={20} />}
           </button>
           <input
             ref={file}
             hidden
             type="file"
             accept="image/*"
-            onChange={(e) => upload(e.target.files?.[0])}
+            onChange={(e) => {
+              void upload(e.target.files?.[0]);
+              e.target.value = "";
+            }}
           />
         </div>
+        {errors["images"] ? <span className="ad-err">{errors["images"]}</span> : null}
         <span className="ad-sub">
-          <Upload size={11} style={{ display: "inline" }} /> Uploads are stored in your browser. Max
-          1.5 MB.
+          <Upload size={11} style={{ display: "inline" }} />{" "}
+          {source.upload
+            ? "Uploads are optimised and stored on the server. Max 5 MB."
+            : "Uploads are stored in your browser. Max 1.5 MB."}
         </span>
       </div>
       <div className="ad-field">
@@ -605,6 +951,7 @@ function ProductForm({
             </button>
           </div>
         ))}
+        {errors["variants"] ? <span className="ad-err">{errors["variants"]}</span> : null}
         <button
           type="button"
           className="ad-btn sm"
