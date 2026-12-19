@@ -23,6 +23,9 @@ import { useStudioStore } from "@/store/useStudioStore";
 import { calculateCart, type CartTotals } from "@/lib/commerce/cart";
 import { formatMoney } from "@/lib/i18n/dictionaries";
 import { productArt, heroArt } from "@/lib/art/generators";
+import { ApiError, newIdempotencyKey } from "@/api/client";
+import { describeCheckoutError, publicApi, type PriceView } from "@/api/storefront";
+import { cartApi, shopperApi, track, wishlistApi } from "@/api/shopper";
 import { buildStrings, type Strings } from "./strings";
 
 const artCache = new Map<string, string>();
@@ -81,6 +84,10 @@ export interface PlaceOrderInput {
   delivery: "standard" | "pickup";
 }
 
+/** What the checkout shows after the server answered T-30. */
+export type SubmitResult =
+  { ok: true; number: string; email: string } | { ok: false; message: string };
+
 export interface SfContext {
   store: Store;
   t: Strings;
@@ -95,7 +102,13 @@ export interface SfContext {
   cartCount: number;
   totals: CartTotals;
   coupon: Discount | null;
-  applyCoupon: (code: string) => boolean;
+  applyCoupon: (code: string) => boolean | Promise<boolean>;
+  /** `true` when this storefront talks to the public API (prices, coupons and orders are the server's). */
+  live: boolean;
+  /** API mode: places the order through T-30. Offline mode keeps using `placeOrder`. */
+  submitOrder: (input: PlaceOrderInput) => Promise<SubmitResult>;
+  /** API mode: the server's stock warnings per product (T-20). */
+  priceLines: PriceView["lines"];
   addToCart: (product: Product, quantity?: number, selections?: Record<string, string>) => void;
   setQty: (index: number, quantity: number) => void;
   removeLine: (index: number) => void;
@@ -137,6 +150,7 @@ export function SfProvider({
   onNavigate,
   interactive = true,
   basePath,
+  live,
   children,
 }: {
   store: Store;
@@ -144,12 +158,14 @@ export function SfProvider({
   onNavigate: (path: string) => void;
   interactive?: boolean;
   basePath: string;
+  /** Present in API mode. `onOrderPlaced` lets the caller refresh the catalogue (stock changed). */
+  live?: { onOrderPlaced?: () => void } | undefined;
   children: ReactNode;
 }) {
   const t = useMemo(() => buildStrings(store.identity.language), [store.identity.language]);
   const cart = useStudioStore((s) => s.carts[store.id]) ?? EMPTY;
-  const wishlist = useStudioStore((s) => s.wishlists[store.id]) ?? EMPTY_IDS;
-  const setCartStore = useStudioStore((s) => s.setCart);
+  const localWishlist = useStudioStore((s) => s.wishlists[store.id]) ?? EMPTY_IDS;
+  const setCartLocal = useStudioStore((s) => s.setCart);
   const toggleWishStore = useStudioStore((s) => s.toggleWishlist);
   const addOrder = useStudioStore((s) => s.addOrder);
   const [cartOpen, setCartOpen] = useState(false);
@@ -158,9 +174,30 @@ export function SfProvider({
   const [menuOpen, setMenuOpen] = useState(false);
   const [dark, setDark] = useState(store.design.darkMode === "dark");
   const [couponCode, setCouponCode] = useState<string | null>(null);
+  const [liveCoupon, setLiveCoupon] = useState<Discount | null>(null);
+  const [serverPrice, setServerPrice] = useState<{ key: string; data: PriceView } | null>(null);
+  const attempt = useRef<{ sig: string; key: string } | null>(null);
+  const isLive = Boolean(live);
+  // API mode: every cart change is also saved to the server cart (T-23), debounced; the server's copy wins on load
+  const cartTimer = useRef<number | undefined>(undefined);
+  const setCartStore = useCallback(
+    (id: string, lines: CartLine[]) => {
+      setCartLocal(id, lines);
+      if (!isLive) return;
+      window.clearTimeout(cartTimer.current);
+      cartTimer.current = window.setTimeout(() => {
+        void cartApi.save(id, lines).catch(() => undefined);
+      }, 250);
+    },
+    [setCartLocal, isLive],
+  );
   const [message, setMessage] = useState<string | null>(null);
   const [recent, setRecent] = useState<string[]>([]);
   const [account, setAccountState] = useState<{ name: string; email: string } | null>(null);
+  // API mode: the wishlist is the server's (T-40..T-43); offline mode keeps the local one
+  const accountEmail0 = account?.email ?? null;
+  const [liveWish, setLiveWish] = useState<string[]>(EMPTY_IDS);
+  const wishlist = isLive ? liveWish : localWishlist;
   const scroller = useRef<HTMLDivElement | null>(null);
   const timer = useRef<number | undefined>(undefined);
 
@@ -168,17 +205,32 @@ export function SfProvider({
     setDark(store.design.darkMode === "dark");
   }, [store.design.darkMode]);
   useEffect(() => {
+    if (isLive) {
+      // API mode: the session is the shopper's own (sf_refresh cookie, audience shopper:{storeId}); nothing is stored here
+      let stale = false;
+      void shopperApi.refresh(store.id).then((me) => {
+        if (!stale) setAccountState(me ? { name: me.name, email: me.email } : null);
+      });
+      return () => {
+        stale = true;
+      };
+    }
     try {
       const raw = localStorage.getItem(`sf-account-${store.id}`);
       setAccountState(raw ? JSON.parse(raw) : null);
     } catch {
       setAccountState(null);
     }
-  }, [store.id]);
+    return undefined;
+  }, [store.id, isLive]);
 
   const setAccount = useCallback(
     (value: { name: string; email: string } | null) => {
       setAccountState(value);
+      if (isLive) {
+        if (!value) void shopperApi.logout(store.id).catch(() => undefined);
+        return;
+      }
       try {
         if (value) localStorage.setItem(`sf-account-${store.id}`, JSON.stringify(value));
         else localStorage.removeItem(`sf-account-${store.id}`);
@@ -186,8 +238,59 @@ export function SfProvider({
         /* storage unavailable */
       }
     },
-    [store.id],
+    [store.id, isLive],
   );
+
+  // API mode cart: load the server's cart; after sign-in merge the anonymous one into the account's (T-28)
+  useEffect(() => {
+    if (!isLive) return;
+    let stale = false;
+    const load = accountEmail0 ? cartApi.merge(store.id) : cartApi.load(store.id);
+    void load.then((lines) => !stale && setCartLocal(store.id, lines)).catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLive, store.id, accountEmail0]);
+
+  // API mode wishlist: load it, and after sign-in merge the anonymous list into the account's (T-43)
+  const accountEmail = accountEmail0;
+  useEffect(() => {
+    if (!isLive) return;
+    let stale = false;
+    const load = accountEmail ? wishlistApi.merge(store.id) : wishlistApi.list(store.id);
+    void load.then((ids) => !stale && setLiveWish(ids)).catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [isLive, store.id, accountEmail]);
+
+  const toggleWish = useCallback(
+    (id: string) => {
+      if (!isLive) {
+        toggleWishStore(store.id, id);
+        return;
+      }
+      const on = liveWish.includes(id);
+      setLiveWish(on ? liveWish.filter((x) => x !== id) : [...liveWish, id]);
+      void (on ? wishlistApi.remove(store.id, id) : wishlistApi.add(store.id, id))
+        .then(setLiveWish)
+        .catch(() => setLiveWish(liveWish));
+    },
+    [isLive, liveWish, store.id, toggleWishStore],
+  );
+
+  // T-60: page views for the dashboard. No cookie; nothing is sent when the visitor says Do Not Track.
+  useEffect(() => {
+    if (!isLive || !interactive) return;
+    const slug = path.match(/^products?\/([^/?]+)/)?.[1];
+    const prod = slug ? store.catalog.products.find((p) => p.slug === slug || p.id === slug) : undefined;
+    track(store.id, [
+      { type: "page_view", path: `/${path}`.slice(0, 200) },
+      ...(prod ? [{ type: "product_view" as const, path: `/${path}`.slice(0, 200), productId: prod.id }] : []),
+    ]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLive, interactive, store.id, path]);
 
   const toast = useCallback((value: string) => {
     setMessage(value);
@@ -200,12 +303,54 @@ export function SfProvider({
     [store.catalog.products],
   );
   const coupon = useMemo(
-    () => store.settings.discounts.find((d) => d.code === couponCode) ?? null,
-    [store.settings.discounts, couponCode],
+    () =>
+      isLive ? liveCoupon : (store.settings.discounts.find((d) => d.code === couponCode) ?? null),
+    [isLive, liveCoupon, store.settings.discounts, couponCode],
   );
-  const totals = useMemo(
+  const localTotals = useMemo(
     () => calculateCart(cart, store.catalog.products, coupon, store.settings),
     [cart, store.catalog.products, coupon, store.settings],
+  );
+  // API mode: ask the server (T-20) for the real numbers; the local calculation (same rules, tested for
+  // parity) shows instantly and is replaced as soon as the answer arrives.
+  const priceKey = useMemo(() => JSON.stringify([cart, couponCode]), [cart, couponCode]);
+  useEffect(() => {
+    if (!isLive) return;
+    if (!cart.length) {
+      setServerPrice(null);
+      return;
+    }
+    let stale = false;
+    const handle = window.setTimeout(() => {
+      publicApi
+        .price(store.id, cart, couponCode, "standard")
+        .then((data) => {
+          if (!stale) setServerPrice({ key: priceKey, data });
+        })
+        .catch(() => {
+          if (!stale) setServerPrice(null);
+        });
+    }, 120);
+    return () => {
+      stale = true;
+      window.clearTimeout(handle);
+    };
+  }, [isLive, cart, couponCode, store.id, priceKey]);
+  // an answer for an older cart or coupon is never shown or sent as the expected total
+  const currentPrice = serverPrice && serverPrice.key === priceKey ? serverPrice.data : null;
+  const totals = useMemo<CartTotals>(
+    () =>
+      isLive && currentPrice
+        ? {
+            subtotal: currentPrice.subtotal,
+            discount: currentPrice.discount,
+            shipping: currentPrice.shipping,
+            tax: currentPrice.tax,
+            total: currentPrice.total,
+            freeShippingRemaining: currentPrice.freeShippingRemaining,
+          }
+        : localTotals,
+    [isLive, currentPrice, localTotals],
   );
   const cartCount = cart.reduce((n, l) => n + l.quantity, 0);
   const money = useCallback(
@@ -235,6 +380,7 @@ export function SfProvider({
               },
             ];
       setCartStore(store.id, next);
+      if (isLive) track(store.id, [{ type: "add_to_cart", productId: product.id }]);
       toast(t.added);
       if (store.design.components.cart === "drawer" || store.design.components.cart === "modal")
         setCartOpen(true);
@@ -260,7 +406,38 @@ export function SfProvider({
     [cart, setCartStore, store.id],
   );
   const applyCoupon = useCallback(
-    (code: string) => {
+    (code: string): boolean | Promise<boolean> => {
+      if (isLive) {
+        return publicApi
+          .validateCoupon(store.id, code.trim(), cart)
+          .then((check) => {
+            const clean = code.trim().toUpperCase();
+            setCouponCode(clean);
+            setLiveCoupon({
+              id: clean,
+              code: clean,
+              type: check.type,
+              value: check.value,
+              minimum: 0,
+              expiresAt: null,
+              usageLimit: 0,
+              used: 0,
+              active: true,
+            });
+            toast(t.couponOk);
+            return true;
+          })
+          .catch((err: unknown) => {
+            setCouponCode(null);
+            setLiveCoupon(null);
+            toast(
+              err instanceof ApiError && err.code.startsWith("COUPON_")
+                ? describeCheckoutError(err)
+                : t.couponBad,
+            );
+            return false;
+          });
+      }
       const hit = store.settings.discounts.find(
         (d) => d.code.toLowerCase() === code.trim().toLowerCase() && d.active,
       );
@@ -272,7 +449,54 @@ export function SfProvider({
       toast(t.couponBad);
       return false;
     },
-    [store.settings.discounts, t.couponBad, t.couponOk, toast],
+    [isLive, cart, store.id, store.settings.discounts, t.couponBad, t.couponOk, toast],
+  );
+
+  const submitOrder = useCallback(
+    async (input: PlaceOrderInput): Promise<SubmitResult> => {
+      if (!cart.length) return { ok: false, message: t.emptyCart };
+      const body = {
+        ...input,
+        country: store.identity.country,
+        acceptTerms: true,
+        ...(couponCode ? { couponCode } : {}),
+        expectedTotal:
+          input.delivery === "pickup"
+            ? Math.round((totals.total - totals.shipping) * 100) / 100
+            : totals.total,
+        lines: cart.map((l) => ({
+          productId: l.productId,
+          quantity: l.quantity,
+          selections: l.selections,
+        })),
+      };
+      // the same key retries the same attempt; any change to the order starts a new one
+      const sig = JSON.stringify(body);
+      if (attempt.current?.sig !== sig) attempt.current = { sig, key: newIdempotencyKey() };
+      try {
+        const placed = await publicApi.placeOrder(store.id, body, attempt.current.key);
+        attempt.current = null;
+        setCartStore(store.id, []);
+        setCouponCode(null);
+        setLiveCoupon(null);
+        try {
+          sessionStorage.setItem(
+            `sf-order-${store.id}-${placed.number.replace("#", "")}`,
+            input.email,
+          );
+        } catch {
+          /* storage unavailable: the order page asks for the e-mail */
+        }
+        track(store.id, [{ type: "purchase" }]);
+        live?.onOrderPlaced?.();
+        return { ok: true, number: placed.number, email: input.email };
+      } catch (err) {
+        if (err instanceof ApiError && err.code === "PRICE_CHANGED") attempt.current = null;
+        if (err instanceof ApiError && err.code === "OUT_OF_STOCK") live?.onOrderPlaced?.();
+        return { ok: false, message: describeCheckoutError(err) };
+      }
+    },
+    [cart, couponCode, live, setCartStore, store.id, store.identity.country, t.emptyCart, totals],
   );
 
   const placeOrder = useCallback(
@@ -362,13 +586,16 @@ export function SfProvider({
     totals,
     coupon,
     applyCoupon,
+    live: isLive,
+    submitOrder,
+    priceLines: currentPrice?.lines ?? [],
     addToCart,
     setQty,
     removeLine,
     cartOpen,
     setCartOpen,
     wishlist,
-    toggleWish: (id) => toggleWishStore(store.id, id),
+    toggleWish,
     toast,
     dark,
     setDark,

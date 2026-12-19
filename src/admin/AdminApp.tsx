@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  MessageSquare,
   Moon,
   Package,
   Palette as PaletteIcon,
@@ -17,11 +18,24 @@ import {
   Sun,
   Tags,
   Users,
+  Webhook,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useQueryClient } from "@tanstack/react-query";
 import { useStudioStore } from "@/store/useStudioStore";
 import { useHydrated } from "@/store/useHydrated";
+import { apiEnabled } from "@/api/client";
+import { storeApi } from "@/api/stores";
+import {
+  useDebounced,
+  useNotificationActions,
+  useNotificationStream,
+  useNotifications,
+  useSearch,
+  type ApiNotification,
+} from "@/api/admin";
+import { orderFromApi, useOrderList, useOrderStats } from "@/api/storefront";
 import { verifyPassword } from "@/lib/auth/password";
 import { DEMO_EMAIL, DEMO_PASSWORD, isDemoStore } from "@/lib/seed/demo";
 import { Skeleton, dateTimeFmt, type PageProps } from "./shared";
@@ -35,7 +49,20 @@ const CategoriesPage = lazy(() => import("./Catalog").then((m) => ({ default: m.
 const CustomersPage = lazy(() => import("./Catalog").then((m) => ({ default: m.Customers })));
 const DiscountsPage = lazy(() => import("./Catalog").then((m) => ({ default: m.Discounts })));
 const DomainPage = lazy(() => import("./Settings").then((m) => ({ default: m.DomainPage })));
+const InboxPage = lazy(() => import("./Inbox"));
+const WebhooksPage = lazy(() => import("./Webhooks"));
 const SettingsPage = lazy(() => import("./Settings").then((m) => ({ default: m.SettingsPage })));
+
+function LocalOnly({ name }: { name: string }) {
+  return (
+    <div className="ad-page">
+      <div className="ad-empty">
+        <b style={{ fontSize: 18, color: "var(--ad-text)" }}>{name} needs the server</b>
+        <span>Reviews, subscribers, messages and webhooks are stored by the API. Connect this app to the API to use it.</span>
+      </div>
+    </div>
+  );
+}
 
 const NAV = [
   { id: "", label: "Overview", icon: LayoutDashboard },
@@ -44,6 +71,8 @@ const NAV = [
   { id: "categories", label: "Categories", icon: Tags },
   { id: "customers", label: "Customers", icon: Users },
   { id: "discounts", label: "Discounts", icon: Percent },
+  { id: "inbox", label: "Inbox", icon: MessageSquare },
+  { id: "webhooks", label: "Webhooks", icon: Webhook },
   { id: "appearance", label: "Appearance", icon: PaletteIcon },
   { id: "domain", label: "Domain", icon: Globe },
   { id: "settings", label: "Settings", icon: Settings },
@@ -57,6 +86,19 @@ function Login({ storeId }: { storeId: string }) {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [forgot, setForgot] = useState(false);
+  // API mode: the platform session is the sign-in. If the server lets this user open the store (F-03 answers
+  // 200 for team members only, 404 otherwise), the local password gate is skipped.
+  useEffect(() => {
+    if (!apiEnabled()) return;
+    let stale = false;
+    void storeApi
+      .get(storeId)
+      .then(() => !stale && setSession(storeId, true))
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [storeId, setSession]);
   if (!store) return null;
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -202,8 +244,30 @@ export default function AdminApp({
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
   }, []);
-  const pending = store?.orders.filter((o) => o.status === "pending").length ?? 0;
+  // API mode: the counters and the bell come from the order desk (L-12 / L-01), not the local seed
+  const apiOrders = apiEnabled();
+  const stats = useOrderStats(storeId);
+  const recent = useOrderList(storeId, { page: 1, pageSize: 4, sort: "date", dir: "desc" });
+  const notices = apiOrders
+    ? (recent.data?.items ?? []).map(orderFromApi)
+    : (store?.orders.slice(0, 4) ?? []);
+  const pending = apiOrders
+    ? (stats.data?.pending ?? 0)
+    : (store?.orders.filter((o) => o.status === "pending").length ?? 0);
   const page0 = page.split("?")[0] ?? "";
+  const live = apiOrders && Boolean(store) && session;
+  const queryClient = useQueryClient();
+  const bellList = useNotifications(storeId);
+  const bellActions = useNotificationActions(storeId);
+  const unread = apiOrders ? (bellList.data?.unread ?? 0) : pending;
+  // S-04: a new order lands in the bell, the counters and the overview without a reload
+  useNotificationStream(storeId, live, (n: ApiNotification) => {
+    void queryClient.invalidateQueries({ queryKey: ["admin", storeId, "notifications"] });
+    void queryClient.invalidateQueries({ queryKey: ["admin", storeId, "dashboard"] });
+    void queryClient.invalidateQueries({ queryKey: ["admin", storeId, "category-sales"] });
+    void queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
+    toast(n.title, { description: n.body ?? undefined });
+  });
   if (!hydrated)
     return (
       <div className="ad" style={{ display: "grid", placeItems: "center" }}>
@@ -241,6 +305,10 @@ export default function AdminApp({
         return <CustomersPage {...props} sub={sub} />;
       case "discounts":
         return <DiscountsPage {...props} />;
+      case "inbox":
+        return apiEnabled() ? <InboxPage {...props} /> : <LocalOnly name="Inbox" />;
+      case "webhooks":
+        return apiEnabled() ? <WebhooksPage {...props} /> : <LocalOnly name="Webhooks" />;
       case "appearance":
         return <Appearance {...props} />;
       case "domain":
@@ -357,8 +425,9 @@ export default function AdminApp({
                 onClick={() => setBell(!bell)}
               >
                 <Bell size={17} />
-                {pending ? (
+                {unread ? (
                   <i
+                    data-testid="bell-dot"
                     style={{
                       position: "absolute",
                       top: 6,
@@ -381,27 +450,74 @@ export default function AdminApp({
               </button>
               {bell ? (
                 <div className="ad-menu" role="menu">
-                  <b style={{ padding: "6px 10px" }}>Notifications</b>
-                  {store.orders.slice(0, 4).map((o) => (
-                    <button
-                      key={o.id}
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setBell(false);
-                        go(`orders/${o.id}`);
-                      }}
-                    >
-                      <span>
-                        <b>{o.number}</b> from {o.customerName}
-                        <br />
-                        <span className="ad-sub">
-                          {dateTimeFmt(o.createdAt)} · {o.status}
-                        </span>
-                      </span>
-                    </button>
-                  ))}
-                  {store.orders.length === 0 ? (
+                  <b
+                    style={{
+                      padding: "6px 10px",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      gap: 8,
+                    }}
+                  >
+                    Notifications
+                    {apiOrders && unread > 0 ? (
+                      <button
+                        type="button"
+                        className="ad-btn sm"
+                        onClick={() => bellActions.readAll.mutate()}
+                      >
+                        Mark all read
+                      </button>
+                    ) : null}
+                  </b>
+                  {apiOrders
+                    ? (bellList.data?.items ?? []).map((n) => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          role="menuitem"
+                          style={n.read ? { opacity: 0.65 } : undefined}
+                          onClick={() => {
+                            setBell(false);
+                            if (!n.read) bellActions.read.mutate(n.id);
+                            if (n.link) go(n.link.replace(/^\/+/, ""));
+                          }}
+                        >
+                          <span>
+                            <b>{n.title}</b>
+                            {n.body ? (
+                              <>
+                                <br />
+                                <span className="ad-sub">{n.body}</span>
+                              </>
+                            ) : null}
+                            <br />
+                            <span className="ad-sub">
+                              {dateTimeFmt(Date.parse(n.createdAt))}
+                              {n.read ? "" : " · new"}
+                            </span>
+                          </span>
+                        </button>
+                      ))
+                    : notices.map((o) => (
+                        <button
+                          key={o.id}
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setBell(false);
+                            go(`orders/${o.id}`);
+                          }}
+                        >
+                          <span>
+                            <b>{o.number}</b> from {o.customerName}
+                            <br />
+                            <span className="ad-sub">
+                              {dateTimeFmt(o.createdAt)} · {o.status}
+                            </span>
+                          </span>
+                        </button>
+                      ))}
+                  {(apiOrders ? (bellList.data?.items.length ?? 0) : notices.length) === 0 ? (
                     <span className="ad-sub" style={{ padding: 10 }}>
                       Nothing new.
                     </span>
@@ -425,6 +541,7 @@ export default function AdminApp({
         {pal ? (
           <Palette
             store={store}
+            storeId={storeId}
             go={(p) => {
               setPal(false);
               go(p);
@@ -439,10 +556,12 @@ export default function AdminApp({
 
 function Palette({
   store,
+  storeId,
   go,
   onClose,
 }: {
   store: NonNullable<ReturnType<typeof useStudioStore.getState>["stores"][number]>;
+  storeId: string;
   go: (p: string) => void;
   onClose: () => void;
 }) {
@@ -450,7 +569,46 @@ function Palette({
   const [i, setI] = useState(0);
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => ref.current?.focus(), []);
+  // API mode: S-05, after a 250 ms pause in typing; the page shortcuts stay instant
+  const term = useDebounced(q.trim(), 250);
+  const remote = useSearch(storeId, term);
+  const apiItems = useMemo(() => {
+    if (!apiEnabled()) return null;
+    const pages = NAV.map((n) => ({
+      key: `n-${n.id}`,
+      label: `Go to ${n.label}`,
+      hint: "Page",
+      to: n.id,
+    }));
+    const t = q.trim().toLowerCase();
+    const local = (t ? pages.filter((x) => x.label.toLowerCase().includes(t)) : pages).slice(0, 9);
+    const r = term && remote.data ? remote.data : null;
+    const found = r
+      ? [
+          ...r.orders.map((o) => ({
+            key: `o-${o.id}`,
+            label: `${o.number} · ${o.customerName}`,
+            hint: "Order",
+            to: `orders/${o.id}`,
+          })),
+          ...r.products.map((p) => ({
+            key: `p-${p.id}`,
+            label: `${p.title} · ${p.sku}`,
+            hint: "Product",
+            to: "products",
+          })),
+          ...r.customers.map((c) => ({
+            key: `c-${c.id}`,
+            label: `${c.name} · ${c.email}`,
+            hint: "Customer",
+            to: `customers/${c.id}`,
+          })),
+        ]
+      : [];
+    return [...found, ...local].slice(0, 14);
+  }, [q, term, remote.data]);
   const items = useMemo(() => {
+    if (apiItems) return apiItems;
     const all = [
       ...NAV.map((n) => ({ key: `n-${n.id}`, label: `Go to ${n.label}`, hint: "Page", to: n.id })),
       ...store.orders.slice(0, 40).map((o) => ({
@@ -477,7 +635,7 @@ function Palette({
       0,
       12,
     );
-  }, [q, store]);
+  }, [q, store, apiItems]);
   return (
     <div
       className="ad-overlay"

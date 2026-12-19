@@ -91,6 +91,8 @@ export interface OrderLine {
   price: number;
   quantity: number;
   selections: Record<string, string>;
+  /** API mode: the picture the order froze at purchase time. */
+  image?: string;
 }
 
 export type OrderStatus = "pending" | "confirmed" | "shipped" | "delivered" | "cancelled";

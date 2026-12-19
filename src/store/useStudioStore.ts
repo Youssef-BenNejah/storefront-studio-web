@@ -28,7 +28,6 @@ interface StudioState {
   updateOrder: (storeId: string, orderId: string, changes: Partial<Order>) => void;
   saveProduct: (storeId: string, product: Product) => void;
   deleteProduct: (storeId: string, productId: string) => void;
-  saveDesign: (storeId: string, design: DesignConfig) => void;
   saveDiscount: (storeId: string, discount: Discount) => void;
   setAdminSession: (storeId: string, value: boolean) => void;
   clearInitialPassword: (storeId: string) => void;
@@ -126,10 +125,6 @@ export const useStudioStore = create<StudioState>()(
               products: store.catalog.products.filter((product) => product.id !== productId),
             },
           })),
-        })),
-      saveDesign: (storeId, design) =>
-        set((state) => ({
-          stores: mapStore(state.stores, storeId, (store) => ({ ...store, design })),
         })),
       saveDiscount: (storeId, discount) =>
         set((state) => ({

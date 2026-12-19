@@ -58,6 +58,6 @@ confirm they cannot see Team; enable 2FA and sign in with a code. 375px + 1280px
 
 ## Definition of done
 
-- [ ] `verify` + Postman green
-- [ ] Overview, Appearance, Settings, Team, Security, bell and Ctrl+K on the API
-- [ ] Report delivered; waiting for OK
+- [x] `verify` + Postman green
+- [x] Overview, Appearance, Settings, Team, Security, bell and Ctrl+K on the API
+- [x] Report delivered; waiting for OK

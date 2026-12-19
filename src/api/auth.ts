@@ -13,15 +13,58 @@ export interface ApiSession {
   current: boolean;
 }
 
+/** A-02 answers this instead of tokens when the account has two-factor authentication on. */
+export interface TwoFactorChallenge {
+  twoFactorRequired: true;
+  challengeToken: string;
+}
+export const isChallenge = (r: AuthPayload | TwoFactorChallenge): r is TwoFactorChallenge =>
+  "twoFactorRequired" in r && r.twoFactorRequired === true;
+
+export interface TwoFactorSetup {
+  secret: string;
+  otpauthUri: string;
+  /** PNG, base64 */
+  qrPngBase64: string;
+}
+
 export const authApi = {
-  async login(email: string, password: string): Promise<AuthPayload> {
-    const data = await request<AuthPayload>("/auth/login", {
+  async login(email: string, password: string): Promise<AuthPayload | TwoFactorChallenge> {
+    const data = await request<AuthPayload | TwoFactorChallenge>("/auth/login", {
       ...noRefresh,
       body: { email, password },
+    });
+    if (!isChallenge(data)) setAccessToken(data.accessToken);
+    return data;
+  },
+
+  /** A-17: second step of a sign-in. Send either the 6-digit `code` or one `recoveryCode`. */
+  async loginTwoFactor(
+    challengeToken: string,
+    proof: { code?: string; recoveryCode?: string },
+  ): Promise<AuthPayload> {
+    const data = await request<AuthPayload>("/auth/login/2fa", {
+      ...noRefresh,
+      body: { challengeToken, ...proof },
     });
     setAccessToken(data.accessToken);
     return data;
   },
+
+  /** A-14: a new secret and QR code. Nothing changes until `enableTwoFactor` succeeds. */
+  twoFactorSetup: () => request<TwoFactorSetup>("/auth/2fa/setup", { body: {} }),
+
+  /** A-15: confirms the first code. The recovery codes are returned once. */
+  enableTwoFactor: (code: string) =>
+    request<{ recoveryCodes: string[] }>("/auth/2fa/enable", { body: { code } }),
+
+  /** A-16: needs the password plus a code or a recovery code. */
+  disableTwoFactor: (password: string, proof: { code?: string; recoveryCode?: string }) =>
+    request("/auth/2fa/disable", { body: { password, ...proof } }),
+
+  /** A-18: replaces the recovery codes. */
+  newRecoveryCodes: (proof: { code?: string; recoveryCode?: string }) =>
+    request<{ recoveryCodes: string[] }>("/auth/2fa/recovery-codes", { body: proof }),
 
   register(input: { email: string; password: string; fullName?: string | undefined }): Promise<ApiUser> {
     return request<ApiUser>("/auth/register", { ...noRefresh, body: input });

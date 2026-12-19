@@ -60,6 +60,6 @@ add tracking, cancel another and check stock returned. Try ordering more than st
 
 ## Definition of done
 
-- [ ] `verify` + Postman green; pricing parity and concurrency tests pass
-- [ ] Storefront + Orders admin run on the API, standalone offline still works
+- [x] `verify` + Postman green; pricing parity and concurrency tests pass
+- [x] Storefront + Orders admin run on the API, standalone offline still works
 - [ ] Report delivered; waiting for OK

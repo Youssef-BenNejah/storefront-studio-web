@@ -4,6 +4,8 @@ import { toast } from "sonner";
 import type { Store } from "@/types/store";
 import { buildZip, type ExportResult } from "@/lib/export/zip";
 import { downloadBlob } from "@/lib/download";
+import { apiEnabled, describeError } from "@/api/client";
+import { exportApi, jobApi } from "@/api/provisioning";
 import { Switch } from "./ui";
 import "./platform.css";
 
@@ -12,7 +14,52 @@ export function ExportModal({ store, onClose }: { store: Store; onClose: () => v
   const [admin, setAdmin] = useState(true);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<ExportResult | null>(null);
+  const [orders, setOrders] = useState(true);
+  const [progress, setProgress] = useState("");
+  const api = apiEnabled();
+  /** API mode (I-06..I-08): the server builds the ZIP as a job; we poll it, then fetch the signed link. */
+  const runApi = async () => {
+    setBusy(true);
+    setProgress("Starting…");
+    try {
+      const started = await exportApi.start(store.id, {
+        includeAdmin: admin,
+        includeCredentials: creds,
+        includeOrders: orders,
+      });
+      for (let i = 0; ; i += 1) {
+        const job = await jobApi.get(started.jobId);
+        const steps = job.steps ?? [];
+        if (steps.length)
+          setProgress(`Building… ${steps.filter((s) => s.state === "done").length}/${steps.length}`);
+        if (job.state === "done") break;
+        if (job.state === "failed" || job.state === "cancelled")
+          throw new Error(job.error?.message ?? "The export did not finish");
+        if (i > 240) throw new Error("The export is taking too long");
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      const view = await exportApi.get(store.id, started.exportId);
+      if (view.state !== "done" || !view.downloadUrl) throw new Error(view.error ?? "No file was produced");
+      setProgress("Downloading…");
+      const blob = await exportApi.download(view.downloadUrl);
+      const r: ExportResult = {
+        blob,
+        fileName: view.fileName ?? `${store.domain.name}-site.zip`,
+        files: view.files,
+        standalone: view.standalone,
+      };
+      setDone(r);
+      downloadBlob(r.blob, r.fileName);
+      toast.success("Your site was exported");
+    } catch (e) {
+      toast.error(`Export failed: ${describeError(e)}`);
+    } finally {
+      setBusy(false);
+      setProgress("");
+    }
+  };
   const run = async () => {
+    if (api) return runApi();
     setBusy(true);
     try {
       const r = await buildZip(store, { includeCredentials: creds, includeAdmin: admin });
@@ -55,10 +102,15 @@ export function ExportModal({ store, onClose }: { store: Store; onClose: () => v
         </p>
         <Switch label="Include the admin dashboard" checked={admin} onChange={setAdmin} />
         <Switch
-          label="Include admin credentials (ADMIN-CREDENTIALS.txt)"
+          label={
+            api
+              ? "Include admin sign-in details (never the password)"
+              : "Include admin credentials (ADMIN-CREDENTIALS.txt)"
+          }
           checked={creds}
           onChange={setCreds}
         />
+        {api ? <Switch label="Include orders" checked={orders} onChange={setOrders} /> : null}
         {done ? (
           <div
             className="lab-box"
@@ -90,7 +142,7 @@ export function ExportModal({ store, onClose }: { store: Store; onClose: () => v
             {busy ? (
               <>
                 <Loader2 size={16} className="animate-spin" />
-                Building…
+                {progress || "Building…"}
               </>
             ) : (
               <>

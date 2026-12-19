@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { shopperApi } from "@/api/shopper";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   Check,
   ChevronLeft,
@@ -11,12 +13,16 @@ import {
   X,
 } from "lucide-react";
 import { z } from "zod";
-import type { Product } from "@/types/store";
+import type { Order, Product } from "@/types/store";
+import { ApiError, toEpochMs } from "@/api/client";
+import { describeCheckoutError, publicApi, type PublicOrder } from "@/api/storefront";
 import { artUrl, heroUrl, useSf } from "./ctx";
 import { ProductCard, ProductGrid, ProductImg, Price, Stars, WishButton } from "./cards";
 import { FaqList, NewsletterForm, SecHead } from "./sections";
 import { navLabels, story, testimonials } from "./content";
 import { l3 } from "./strings";
+import { LiveAccount, LiveReviews, ShareButton, StockAlert } from "./Engagement";
+import { engagementApi, shopperMessage } from "@/api/shopper";
 
 const parse = (path: string) => {
   const [pathname = "", query = ""] = path.split("?");
@@ -405,7 +411,7 @@ export function VariantPicker({
 }
 
 export function ProductPage({ slug }: { slug: string }) {
-  const { store, t, products, go, addToCart, pushRecent, recent, money, setCartOpen } = useSf();
+  const { store, t, products, go, addToCart, pushRecent, recent, money, setCartOpen, live } = useSf();
   const product = store.catalog.products.find((p) => p.slug === slug);
   const [sel, setSel] = useState<Record<string, string>>({});
   const [qty, setQty] = useState(1);
@@ -567,7 +573,9 @@ export function ProductPage({ slug }: { slug: string }) {
               {product.stock === 0 ? t.outStock : t.add}
             </button>
             <WishButtonInline product={product} />
+            {live ? <ShareButton product={product} /> : null}
           </div>
+          {live && product.stock === 0 ? <StockAlert product={product} /> : null}
           <span
             style={{
               color: product.stock < 8 ? "var(--store-warning, #a15c08)" : "var(--store-success)",
@@ -604,21 +612,25 @@ export function ProductPage({ slug }: { slug: string }) {
           </div>
         </div>
       </div>
-      <section style={{ marginTop: 72 }}>
-        <SecHead
-          title={t.reviewsTitle}
-          text={`${product.rating.toFixed(1)} / 5 · ${product.reviewCount}`}
-        />
-        {reviews.map((r) => (
-          <div key={r.name} className="sf-review">
-            <Stars rating={r.rating} />
-            <p>{r.text}</p>
-            <span className="sf-muted">
-              {r.name} · {t.verified}
-            </span>
-          </div>
-        ))}
-      </section>
+      {live ? (
+        <LiveReviews product={product} />
+      ) : (
+        <section style={{ marginTop: 72 }}>
+          <SecHead
+            title={t.reviewsTitle}
+            text={`${product.rating.toFixed(1)} / 5 · ${product.reviewCount}`}
+          />
+          {reviews.map((r) => (
+            <div key={r.name} className="sf-review">
+              <Stars rating={r.rating} />
+              <p>{r.text}</p>
+              <span className="sf-muted">
+                {r.name} · {t.verified}
+              </span>
+            </div>
+          ))}
+        </section>
+      )}
       {related.length ? (
         <section style={{ marginTop: 72 }}>
           <SecHead title={t.related} />
@@ -831,11 +843,16 @@ export function CartBody({ compact = false }: { compact?: boolean }) {
           </div>
         );
       })}
-      <form
+      {/* a <div>, not a <form>: this panel also sits inside the checkout <form>, and forms cannot nest */}
+      <div
         style={{ display: "flex", gap: 8 }}
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (code) applyCoupon(code);
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            // Enter here applies the code; it must not place the order
+            e.preventDefault();
+            e.stopPropagation();
+            if (code) applyCoupon(code);
+          }
         }}
       >
         <input
@@ -845,10 +862,10 @@ export function CartBody({ compact = false }: { compact?: boolean }) {
           value={code}
           onChange={(e) => setCode(e.target.value)}
         />
-        <button type="submit" className="sf-btn sf-btn-alt">
+        <button type="button" className="sf-btn sf-btn-alt" onClick={() => code && applyCoupon(code)}>
           {t.apply}
         </button>
-      </form>
+      </div>
       <div className="sf-sum">
         <div>
           <span>{t.subtotal}</span>
@@ -905,7 +922,9 @@ export function CartPage() {
 
 /* ---------- Checkout ---------- */
 export function CheckoutPage() {
-  const { store, t, cart, totals, money, placeOrder, go, account } = useSf();
+  const { store, t, cart, totals, money, placeOrder, submitOrder, live, go, account } = useSf();
+  const [submitting, setSubmitting] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
   const methods = store.settings.paymentMethods.length
     ? store.settings.paymentMethods
     : ["Cash on delivery"];
@@ -921,6 +940,38 @@ export function CheckoutPage() {
     delivery: "standard" as "standard" | "pickup",
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // signed-in shopper (API mode): the address book fills the empty address fields once, and can be switched
+  const book = useQuery({
+    queryKey: ["shopper-addresses", store.id],
+    queryFn: () => shopperApi.addresses(store.id),
+    enabled: Boolean(live && account),
+  });
+  const me = useQuery({
+    queryKey: ["shopper-me", store.id],
+    queryFn: () => shopperApi.me(store.id),
+    enabled: Boolean(live && account),
+  });
+  useEffect(() => {
+    if (!me.data) return;
+    const p = me.data;
+    setForm((f) => ({ ...f, name: f.name || p.name, email: f.email || p.email, phone: f.phone || (p.phone ?? "") }));
+  }, [me.data]);
+  const prefilled = useRef(false);
+  const fromBook = (a: NonNullable<typeof book.data>[number]) =>
+    setForm((f) => ({
+      ...f,
+      name: a.name || f.name,
+      phone: a.phone ?? f.phone,
+      address: a.address,
+      city: a.city,
+      postalCode: a.postalCode ?? "",
+    }));
+  useEffect(() => {
+    if (prefilled.current || !book.data?.length) return;
+    prefilled.current = true;
+    const a = book.data.find((x) => x.default) ?? book.data[0]!;
+    setForm((f) => (f.address || f.city ? f : { ...f, name: f.name || a.name, phone: f.phone || (a.phone ?? ""), address: a.address, city: a.city, postalCode: a.postalCode ?? "" }));
+  }, [book.data]);
   const three = store.settings.checkoutStyle === "three-step";
   const schema = z.object({
     name: z.string().trim().min(2, t.required),
@@ -975,6 +1026,17 @@ export function CheckoutPage() {
       if (three) setStep(0);
       return;
     }
+    if (live) {
+      if (submitting) return;
+      setSubmitting(true);
+      setServerError(null);
+      void submitOrder(form).then((res) => {
+        setSubmitting(false);
+        if (res.ok) go(`order/${res.number.replace("#", "")}`);
+        else setServerError(res.message);
+      });
+      return;
+    }
     const order = placeOrder(form);
     if (order) go(`order/${order.id}`);
   };
@@ -1005,6 +1067,26 @@ export function CheckoutPage() {
   const ship = (
     <div className="sf-form">
       <h3 className="sf-h">{t.delivery}</h3>
+      {live && account && (book.data?.length ?? 0) > 1 ? (
+        <label className="sf-field">
+          <span>{t.useAddress}</span>
+          <select
+            className="sf-input"
+            defaultValue=""
+            onChange={(e) => {
+              const a = book.data?.find((x) => x.id === e.target.value);
+              if (a) fromBook(a);
+            }}
+          >
+            <option value="">{t.savedAddress}</option>
+            {book.data!.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.address}, {a.city}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
       {field("address", t.address)}
       <div className="two">
         {field("city", t.city)}
@@ -1061,6 +1143,11 @@ export function CheckoutPage() {
           {!three || step === 0 ? contact : null}
           {!three || step === 1 ? ship : null}
           {!three || step === 2 ? pay : null}
+          {serverError ? (
+            <p className="sf-error" role="alert" style={{ margin: 0 }}>
+              {serverError}
+            </p>
+          ) : null}
           <div className="sf-actions" style={{ justifyContent: "space-between" }}>
             {three && step > 0 ? (
               <button type="button" className="sf-btn sf-btn-alt" onClick={() => setStep(step - 1)}>
@@ -1071,10 +1158,12 @@ export function CheckoutPage() {
                 {t.cart}
               </button>
             )}
-            <button type="submit" className="sf-btn">
-              {three && step < 2
-                ? t.next
-                : `${t.placeOrder} · ${money(totals.total - totals.shipping + shipping)}`}
+            <button type="submit" className="sf-btn" disabled={submitting}>
+              {submitting
+                ? "…"
+                : three && step < 2
+                  ? t.next
+                  : `${t.placeOrder} · ${money(totals.total - totals.shipping + shipping)}`}
             </button>
           </div>
         </div>
@@ -1087,9 +1176,192 @@ export function CheckoutPage() {
 }
 
 export function OrderPage({ id }: { id: string }) {
-  const { store, t, money, go } = useSf();
+  const { store, live } = useSf();
+  if (live) return <LiveOrderPage number={id} />;
   const order = store.orders.find((o) => o.id === id);
   if (!order) return <NotFound />;
+  return <OrderView order={order} />;
+}
+
+/** API mode: T-31. The e-mail used at checkout proves the order is yours; the checkout keeps it for this tab. */
+function LiveOrderPage({ number }: { number: string }) {
+  const { store, t, go } = useSf();
+  const lang = store.identity.language;
+  const key = `sf-order-${store.id}-${number}`;
+  const remembered = (() => {
+    try {
+      return sessionStorage.getItem(key) ?? "";
+    } catch {
+      return "";
+    }
+  })();
+  const [email, setEmail] = useState(remembered);
+  const [draft, setDraft] = useState("");
+  const [order, setOrder] = useState<PublicOrder | null>(null);
+  const [state, setState] = useState<"idle" | "loading" | "missing" | "error">(
+    remembered ? "loading" : "idle",
+  );
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!email) return;
+    let stale = false;
+    setState("loading");
+    publicApi
+      .order(store.id, number, email)
+      .then((o) => {
+        if (stale) return;
+        setOrder(o);
+        setState("idle");
+      })
+      .catch((err: unknown) => {
+        if (!stale) setState(err instanceof ApiError && err.status === 404 ? "missing" : "error");
+      });
+    return () => {
+      stale = true;
+    };
+  }, [email, number, store.id]);
+  if (!order) {
+    return (
+      <div className="sf-wrap sf-page">
+        <form
+          className="sf-panel"
+          style={{ display: "grid", gap: 14, maxWidth: 460, margin: "0 auto" }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const value = draft.trim();
+            if (!value) return;
+            try {
+              sessionStorage.setItem(key, value);
+            } catch {
+              /* storage unavailable */
+            }
+            setEmail(value);
+          }}
+        >
+          <h1 className="sf-h">
+            {t.trackOrder} #{number}
+          </h1>
+          <p className="sf-muted" style={{ margin: 0 }}>
+            {state === "loading"
+              ? "…"
+              : l3(
+                  lang,
+                  "Enter the e-mail address you used at checkout to see this order.",
+                  "Saisissez l’e-mail utilisé à la commande pour voir cette commande.",
+                  "أدخل البريد الإلكتروني الذي استخدمته عند الطلب لعرض هذا الطلب.",
+                )}
+          </p>
+          {state === "missing" || state === "error" ? (
+            <p className="sf-error" role="alert" style={{ margin: 0 }}>
+              {state === "missing"
+                ? l3(
+                    lang,
+                    "We couldn’t find an order with this number and e-mail.",
+                    "Aucune commande ne correspond à ce numéro et cet e-mail.",
+                    "لم نعثر على طلب بهذا الرقم والبريد.",
+                  )
+                : "Something went wrong. Please try again."}
+            </p>
+          ) : null}
+          <label className="sf-field">
+            <span>{t.email}</span>
+            <input
+              className="sf-input"
+              type="email"
+              autoComplete="email"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+            />
+          </label>
+          <button type="submit" className="sf-btn" disabled={state === "loading"}>
+            {t.trackOrder}
+          </button>
+          <button type="button" className="sf-link" onClick={() => go("collections/all")}>
+            {t.continue}
+          </button>
+        </form>
+      </div>
+    );
+  }
+  const view: Order = {
+    id: order.orderId,
+    number: order.number,
+    createdAt: toEpochMs(order.placedAt) ?? Date.now(),
+    customerId: "",
+    customerName: order.customerName,
+    email: order.email,
+    phone: "",
+    lines: order.lines.map((l) => ({
+      productId: l.productId,
+      title: l.title,
+      price: Number(l.price),
+      quantity: l.quantity,
+      selections: l.selections ?? {},
+    })),
+    status: order.status,
+    paymentMethod: order.paymentMethod,
+    paymentStatus: order.paymentStatus as Order["paymentStatus"],
+    shippingAddress: order.shippingAddress,
+    subtotal: Number(order.subtotal),
+    discount: Number(order.discount),
+    shipping: Number(order.shipping),
+    tax: Number(order.tax),
+    total: Number(order.total),
+    timeline: [],
+    internalNote: "",
+  };
+  return (
+    <OrderView
+      order={view}
+      extra={
+        <>
+          {order.trackingNumber ? (
+            <span className="sf-muted">
+              {order.carrier ? `${order.carrier} · ` : ""}
+              {order.trackingNumber}
+            </span>
+          ) : null}
+          {note ? (
+            <p role="status" className="sf-muted" style={{ margin: 0 }}>
+              {note}
+            </p>
+          ) : null}
+          {order.cancellable ? (
+            <button
+              type="button"
+              className="sf-btn sf-btn-alt"
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                publicApi
+                  .cancel(store.id, number, email)
+                  .then((o) => {
+                    setOrder(o);
+                    setNote(
+                      l3(
+                        lang,
+                        "Your order was cancelled.",
+                        "Votre commande a été annulée.",
+                        "تم إلغاء طلبك.",
+                      ),
+                    );
+                  })
+                  .catch((err: unknown) => setNote(describeCheckoutError(err)))
+                  .finally(() => setBusy(false));
+              }}
+            >
+              {l3(lang, "Cancel this order", "Annuler la commande", "إلغاء الطلب")}
+            </button>
+          ) : null}
+        </>
+      }
+    />
+  );
+}
+
+function OrderView({ order, extra }: { order: Order; extra?: ReactNode }) {
+  const { store, t, money, go } = useSf();
   const eta = new Date(order.createdAt + 4 * 86400000).toLocaleDateString(
     l3(store.identity.language, "en-GB", "fr-FR", "ar-TN"),
     { weekday: "long", day: "numeric", month: "long" },
@@ -1152,6 +1424,7 @@ export function OrderPage({ id }: { id: string }) {
             {order.shippingAddress.address}, {order.shippingAddress.city} · {order.paymentMethod}
           </span>
         </div>
+        {extra}
         <button type="button" className="sf-btn" onClick={() => go("collections/all")}>
           {t.continue}
         </button>
@@ -1162,6 +1435,11 @@ export function OrderPage({ id }: { id: string }) {
 
 /* ---------- Account / search / static ---------- */
 export function AccountPage({ query }: { query: URLSearchParams }) {
+  const { live } = useSf();
+  return live ? <LiveAccount query={query} /> : <LocalAccountPage query={query} />;
+}
+
+function LocalAccountPage({ query }: { query: URLSearchParams }) {
   const { store, t, account, setAccount, go, wishlist, money, products } = useSf();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [form, setForm] = useState({ name: "", email: "" });
@@ -1301,7 +1579,7 @@ export function AccountPage({ query }: { query: URLSearchParams }) {
 }
 
 export function StaticPage({ id }: { id: string }) {
-  const { store, t, toast, go } = useSf();
+  const { store, t, toast, go, live } = useSf();
   const labels = navLabels(store.identity.language);
   const [sent, setSent] = useState(false);
   const [form, setForm] = useState({ name: "", email: "", message: "" });
@@ -1325,9 +1603,18 @@ export function StaticPage({ id }: { id: string }) {
             if (form.message.trim().length < 5) next["message"] = t.required;
             setErrors(next);
             if (!Object.keys(next).length) {
-              setSent(true);
-              toast(t.sent);
-              setForm({ name: "", email: "", message: "" });
+              const done = () => {
+                setSent(true);
+                toast(t.sent);
+                setForm({ name: "", email: "", message: "" });
+              };
+              if (!live) return done();
+              // T-52: the hidden field is the honeypot; a person never fills it
+              const hp = (e.currentTarget.elements.namedItem("website") as HTMLInputElement | null)?.value ?? "";
+              engagementApi
+                .contact(store.id, { ...form, name: form.name.trim(), honeypot: hp })
+                .then(done)
+                .catch((err) => setErrors({ message: shopperMessage(err, t) }));
             }
           }}
         >
@@ -1336,6 +1623,13 @@ export function StaticPage({ id }: { id: string }) {
               {t.sent}
             </p>
           ) : null}
+          <input
+            name="website"
+            tabIndex={-1}
+            autoComplete="off"
+            aria-hidden="true"
+            style={{ position: "absolute", left: "-9999px", width: 1, height: 1, opacity: 0 }}
+          />
           {(["name", "email", "message"] as const).map((k) => (
             <label key={k} className="sf-field">
               <span>{k === "name" ? t.fullName : k === "email" ? t.email : t.message}</span>

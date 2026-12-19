@@ -63,7 +63,11 @@ An audit of `C:\Users\ops\Desktop\Nouveau dossier (12)\backend` (artifact `advan
 | Tests / CI | MockMvc `AuthControllerTest`, `AuthServiceTest`, GitHub Actions (build, Checkstyle/SpotBugs, OWASP, JaCoCo, Docker+Trivy), a Postman collection in `backend/postman/` |
 | Password rule | `^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).{8,}$` |
 
-**Gaps relative to the frontend** (everything in sections 5.B – 5.W): there is no store/tenant concept, no catalogue, orders, customers, discounts, design, domains, media, provisioning, export, shopper accounts or analytics. Of the auth features the admin Settings page shows, password reset, e-mail verification, change password and session management were added in **phase 0** (A-06 … A-13). 2FA (A-14 … A-18) is still missing.
+**Gaps relative to the frontend** (everything in sections 5.B – 5.W): there is no store/tenant concept, no catalogue, orders, customers, discounts, design, domains, media, provisioning, export, shopper accounts or analytics. Of the auth features the admin Settings page shows, password reset, e-mail verification, change password and session management were added in **phase 0** (A-06 … A-13). 2FA (A-14 … A-18) was added in **phase 4**.
+
+> **Phase 4 delivered (exists in `backend/`):** K-00…K-11 (K-07…K-10 derived/simulated), S-01…S-06 incl. the SSE stream, Q-01…Q-07, Q-09, E-05, E-07, R-01…R-06, R-10…R-14, R-20/R-21, A-14…A-18. **Not built:** Q-10…Q-12, E-04, E-06, R-22, S-07. See `docs/phases/status.md` for the known gaps.
+
+> **Phase 6 delivered (exists in `backend/`):** U-01…U-13, T-21…T-28 (carts with TTL), T-40…T-43, T-50…T-57, T-60, the store inboxes (reviews moderation, newsletter, contact, `inbox/summary`), K-07…K-10 on real events (daily rollup job, `visitorsSimulated=false`), V-01…V-12, outbound webhooks R-30…R-32 and inbound W-10…W-12, B-07/O-06/U-12/U-13 (GDPR), Swagger off under the `prod` profile. **Not built:** T-57 (share links). Details and the signature format: `backend/README.md` (Phase 6). Shopper tokens use `aud=shopper:{storeId}` and the `sf_refresh` cookie; platform and shopper tokens never authenticate each other's routes. The only route to the `ADMIN` role is the `ADMIN_EMAILS` environment variable (a verified account with a listed e-mail). B-07 is a synchronous JSON export, not a job.
 
 Nothing in this document requires removing existing behaviour; the existing five endpoints keep their behaviour (`A-01` … `A-05`); phase 0 only added fields to them.
 
@@ -354,11 +358,11 @@ Legend: **Auth** column — `public`, `user` (platform JWT), `member:ROLE+` (sto
 | A-11 | `GET /auth/sessions` | user | **exists** |
 | A-12 | `DELETE /auth/sessions/{sessionId}` | user | **exists** |
 | A-13 | `POST /auth/logout-all` | user | **exists** |
-| A-14 | `POST /auth/2fa/setup` | user | new |
-| A-15 | `POST /auth/2fa/enable` | user | new |
-| A-16 | `POST /auth/2fa/disable` | user | new |
-| A-17 | `POST /auth/login/2fa` | public (challenge token) | new |
-| A-18 | `POST /auth/2fa/recovery-codes` | user | new |
+| A-14 | `POST /auth/2fa/setup` | user | **exists** |
+| A-15 | `POST /auth/2fa/enable` | user | **exists** |
+| A-16 | `POST /auth/2fa/disable` | user | **exists** |
+| A-17 | `POST /auth/login/2fa` | public (challenge token) | **exists** |
+| A-18 | `POST /auth/2fa/recovery-codes` | user | **exists** |
 
 **A-01 `POST /auth/register`** — create a platform account. FE: wizard last step creates the admin credentials; with the backend the wizard's "Admin" step becomes "create account or sign in".
 Request `{ "email": "owner@maisonneroli.com", "password": "Neroli-48213-Secure!", "fullName": "Nadia Ben Salem" }` (`fullName` is a new optional field). Password must match the existing regex. Response `200` `UserResponse { id, email, role, createdAt }` (+ `fullName`, `emailVerified`). Errors: `400 VALIDATION_FAILED`, `409 EMAIL_TAKEN`, `429`.
@@ -380,7 +384,7 @@ Request `{ "email": "owner@maisonneroli.com", "password": "Neroli-48213-Secure!"
 **Known limits:** access tokens stay valid for up to 15 min after their session is revoked (there is no per-user invalidation); `X-Forwarded-For` is trusted as sent, so the per-IP limits can be bypassed by spoofing unless a proxy overwrites it.
 **Dev helper:** `GET /api/v1/dev/mail/latest?to=&kind=` returns the last logged link and token. It exists only under the `dev` profile (`APP_ENV=dev`) and is used by the Postman collection and the browser checks.
 
-**A-14 `POST /auth/2fa/setup`** → `{ secret, otpauthUri, qrPngBase64 }` (TOTP). **A-15 `POST /auth/2fa/enable`** `{ code }` → `{ recoveryCodes: [10 strings] }` (shown once). **A-16 `POST /auth/2fa/disable`** `{ password, code }`. **A-17 `POST /auth/login/2fa`** `{ challengeToken, code | recoveryCode }` → same body as A-02. **A-18** regenerate recovery codes. FE: Settings → Security "Two-factor authentication" toggle (currently simulated).
+**A-14 `POST /auth/2fa/setup`** → `{ secret, otpauthUri, qrPngBase64 }` (TOTP). **A-15 `POST /auth/2fa/enable`** `{ code }` → `{ recoveryCodes: [10 strings] }` (shown once). **A-16 `POST /auth/2fa/disable`** `{ password, code }`. **A-17 `POST /auth/login/2fa`** `{ challengeToken, code | recoveryCode }` → same body as A-02. **A-18** regenerate recovery codes. FE: Settings → Security "Two-factor authentication" card (QR, code, recovery codes shown once) — **exists since phase 4**.
 
 ### B. Platform account (profile)
 
@@ -446,7 +450,7 @@ FE: **My stores** page (`/stores`), wizard "Create my store", store card actions
 
 | ID | Method & path | Auth | Purpose |
 | --- | --- | --- | --- |
-| F-01 | `POST /stores` | user | **Create store** from the wizard. Body = `WizardData` minus password: `{ identity, domain, design, settings, productCount, catalogSeed?: { type, language, seed }, initialProducts?[] }`. Creates the store (`status: provisioning`), the `OWNER` membership for the caller, the design `v1` (published), the seeded catalog, and **starts the provisioning job**. `Idempotency-Key` supported. → `202 { store, jobId }` — **exists** (phase 1: answers `202 { store:{id,slug,status:"live"}, jobId:null }`; provisioning is simulated in the FE until phase 5; `Idempotent-Replayed` header on replay; 5 creations/hour/user) |
+| F-01 | `POST /stores` | user | **Create store** from the wizard. Body = `WizardData` minus password: `{ identity, domain, design, settings, productCount, catalogSeed?: { type, language, seed }, initialProducts?[] }`. Creates the store (`status: provisioning`), the `OWNER` membership for the caller, the design `v1` (published), the seeded catalog, and **starts the provisioning job**. `Idempotency-Key` supported. → `202 { store, jobId }` — **exists** (phase 5: answers `202 { store:{id,slug,status:"provisioning"}, jobId }` and runs the provisioning job; optional `admin { email, fullName, passwordMode: generate|own, password? }`; demo header `X-Provisioning-Mode: instant` skips the job when demo features are on; `Idempotent-Replayed` header on replay; 5 creations/hour/user) |
 | F-02 | `GET /stores` | user | The caller's stores: `[ { id, slug, status, identity{name,businessType,language,currency}, domain{name,dnsStatus,sslStatus}, createdAt, counts{products,orders}, uniquenessScore, thumbnail?, role } ]`. Filters: `status`, `q`, pagination — **exists** |
 | F-03 | `GET /stores/{storeId}` | member:SUPPORT+ | Full store (identity, domain, design **published**, settings). Never includes secrets — **exists** (design = published version; send `If-Match` with the `ETag` on PATCH) |
 | F-04 | `PATCH /stores/{storeId}` | member:MANAGER+ | Partial update of `identity` (name, slogan, description, logo, contact, socials). Validation: `slogan ≤ 80`, valid email/phone. Name change regenerates the generated monogram logo if `logoMode` is generated — **exists** |
@@ -555,19 +559,19 @@ FE: `Orders.tsx` — filters (status, payment, date, search), sort, pagination, 
 
 | ID | Method & path | Auth | Purpose |
 | --- | --- | --- | --- |
-| L-01 | `GET /orders` | member:SUPPORT+ | List. Filters: `status` (csv), `paymentStatus`, `from`, `to`, `minTotal`, `maxTotal`, `customerId`, `q` (number, name, email), `sort` (`-createdAt` default, `total`, `number`), pagination. Returns `{ items, page, …, facets{ status:{pending:4,…} } }` (counts for the filter chips) |
-| L-02 | `GET /orders/{orderId}` | member:SUPPORT+ | Full order (accepts id or `number` like `1081`) incl. `timeline` and customer summary |
-| L-03 | `POST /orders` | member:MANAGER+ | Manual order (phone/walk-in). Same body as T-30 plus `source: "admin"` |
-| L-04 | `PATCH /orders/{orderId}/status` | member:SUPPORT+ | `{ status, note? }`. Allowed transitions: `pending→confirmed|cancelled`, `confirmed→shipped|cancelled`, `shipped→delivered`, `delivered→(none)`; others `422 INVALID_TRANSITION`. Appends to `timeline`, may restock on `cancelled`, e-mails customer (if enabled) |
-| L-05 | `PATCH /orders/{orderId}` | member:SUPPORT+ | `{ trackingNumber?, carrier?, internalNote?, paymentStatus? }` |
-| L-06 | `POST /orders/{orderId}/notes` | member:SUPPORT+ | Append an internal note (timeline entry) |
-| L-07 | `POST /orders/{orderId}/refund` | member:MANAGER+ | `{ amount?, reason, restock }` → `paymentStatus: refunded` (simulated gateway) |
-| L-08 | `POST /orders/{orderId}/resend-confirmation` | member:SUPPORT+ | Re-send customer e-mail |
-| L-09 | `POST /orders/bulk` | member:MANAGER+ | `{ ids[], action: "confirm\|ship\|deliver\|cancel\|delete\|export", payload? }` → `{ succeeded[], failed[{id,code}] }` |
-| L-10 | `GET /orders/export?…filters&format=csv` | member:MANAGER+ | CSV (the admin's "Export CSV") |
-| L-11 | `GET /orders/{orderId}/invoice?format=pdf` | member:SUPPORT+ | PDF invoice/packing slip |
-| L-12 | `GET /orders/stats` | member:SUPPORT+ | `{ byStatus{}, pending, unreadNew }` for sidebar badge (the count on "Orders") |
-| L-13 | `DELETE /orders/{orderId}` | member:OWNER | Only for `cancelled` test orders |
+| L-01 | `GET /orders` | member:SUPPORT+ | List. Filters: `status` (csv), `paymentStatus`, `from`, `to`, `minTotal`, `maxTotal`, `customerId`, `q` (number, name, email), `sort` (`-createdAt` default, `total`, `number`), pagination. Returns `{ items, page, …, facets{ status:{pending:4,…} } }` (counts for the filter chips) — **exists** |
+| L-02 | `GET /orders/{orderId}` | member:SUPPORT+ | Full order (accepts id or `number` like `1081`) incl. `timeline` and customer summary — **exists** |
+| L-03 | `POST /orders` | member:MANAGER+ | Manual order (phone/walk-in). Same body as T-30 plus `source: "admin"` — **exists** |
+| L-04 | `PATCH /orders/{orderId}/status` | member:SUPPORT+ | `{ status, note? }`. Allowed transitions: `pending→confirmed|cancelled`, `confirmed→shipped|cancelled`, `shipped→delivered`, `delivered→(none)`; others `422 INVALID_TRANSITION`. Appends to `timeline`, may restock on `cancelled`, e-mails customer (if enabled) — **exists** |
+| L-05 | `PATCH /orders/{orderId}` | member:SUPPORT+ | `{ trackingNumber?, carrier?, internalNote?, paymentStatus? }` — **exists** |
+| L-06 | `POST /orders/{orderId}/notes` | member:SUPPORT+ | Append an internal note (timeline entry) — **exists** |
+| L-07 | `POST /orders/{orderId}/refund` | member:MANAGER+ | `{ amount?, reason, restock }` → `paymentStatus: refunded` (simulated gateway) — **exists** |
+| L-08 | `POST /orders/{orderId}/resend-confirmation` | member:SUPPORT+ | Re-send customer e-mail — **exists** |
+| L-09 | `POST /orders/bulk` | member:MANAGER+ | `{ ids[], action: "confirm\|ship\|deliver\|cancel\|delete\|export", payload? }` → `{ succeeded[], failed[{id,code}] }` — **exists** |
+| L-10 | `GET /orders/export?…filters&format=csv` | member:MANAGER+ | CSV (the admin's "Export CSV") — **exists** |
+| L-11 | `GET /orders/{orderId}/invoice?format=pdf` | member:SUPPORT+ | PDF invoice/packing slip — **exists** |
+| L-12 | `GET /orders/stats` | member:SUPPORT+ | `{ byStatus{}, pending, unreadNew }` for sidebar badge (the count on "Orders") — **exists** |
+| L-13 | `DELETE /orders/{orderId}` | member:OWNER | Only for `cancelled` test orders — **exists** |
 
 ### M. Store admin: products
 
@@ -701,28 +705,28 @@ Prefix `/public/stores/{storeKey}`. Used by the generated storefront and by the 
 
 | ID | Method & path | Purpose |
 | --- | --- | --- |
-| T-01 | `GET /config` | **Bootstrap** the storefront in one call: `{ id, slug, identity{name, slogan, description, logoUrl, language, currency, country, socials, email, phone}, design(published DesignConfig), settings{ taxRate, shippingFlatRate, freeShippingOver, pickupEnabled, paymentMethods, checkoutStyle, footerText, pages[] }, domain{name}, nav{categories[{name,slug}]}, version }`. Replaces `Store` as consumed by `Storefront.tsx` |
-| T-02 | `GET /design` | Published design only (small refresh) |
-| T-03 | `GET /pages/{pageId}` | Static page (`about`, `contact`, `shipping`, `returns`, `privacy`, `terms`, `faq`) |
+| T-01 | `GET /config` | **Bootstrap** the storefront in one call: `{ id, slug, identity{name, slogan, description, logoUrl, language, currency, country, socials, email, phone}, design(published DesignConfig), settings{ taxRate, shippingFlatRate, freeShippingOver, pickupEnabled, paymentMethods, checkoutStyle, footerText, pages[] }, domain{name}, nav{categories[{name,slug}]}, version }`. Replaces `Store` as consumed by `Storefront.tsx` — **exists** |
+| T-02 | `GET /design` | Published design only (small refresh) — **exists** |
+| T-03 | `GET /pages/{pageId}` | Static page (`about`, `contact`, `shipping`, `returns`, `privacy`, `terms`, `faq`) — **exists** |
 | T-04 | `GET /strings?lang=` | Optional storefront UI strings override (the EN/FR/AR dictionaries from `storefront/strings`) |
 | T-05 | `GET /sitemap.xml` · `GET /robots.txt` | Generated from categories/products/pages |
 | T-06 | `GET /manifest.webmanifest` | PWA manifest from identity + palette |
-| T-07 | `GET /home` | Server-composed home data: featured products, new arrivals, best sellers, category tiles with counts, testimonials, instagram tiles (one call for the home page) |
+| T-07 | `GET /home` | Server-composed home data: featured products, new arrivals, best sellers, category tiles with counts, testimonials, instagram tiles (one call for the home page) — **exists** |
 
 #### T.2 Catalogue
 
 | ID | Method & path | Purpose |
 | --- | --- | --- |
-| T-10 | `GET /categories` | `[ { id, slug, name, description, image, productCount } ]` |
-| T-11 | `GET /categories/{slug}` | One category |
-| T-12 | `GET /products` | Collection page. Filters: `category` (slug, csv), `q`, `minPrice`, `maxPrice`, `tag`, `option[color]=…`, `inStock=true`, `onSale=true`, `rating≥`; `sort` = `featured\|low\|high\|new\|rated` (the five sort options in the UI); `page`, `pageSize` (default 24, max 60). Response adds **facets**: `{ categories[{slug,count}], priceRange{min,max}, options{name:[values]}, tags[] }` (powers the filter sidebar/drawer) |
-| T-13 | `GET /products/{slug}` | Product detail: gallery, variants, stock state (`in-stock|low|out`), rating summary, SEO fields, `breadcrumbs`, JSON-LD |
-| T-14 | `GET /products/{slug}/related?limit=4` | Related products (same category/tags) |
-| T-15 | `GET /products/recently-viewed?ids=a,b,c` | Hydrate the "recently viewed" strip (ids kept in localStorage) |
-| T-16 | `GET /search?q=&limit=6` | Search overlay suggestions: `{ products[], categories[], pages[] }` (the instant results in `SearchOverlay`) |
-| T-17 | `GET /search/results?q=&…` | Full search results page (same filters/sort as T-12) |
-| T-18 | `GET /products/batch?ids=` | Hydrate cart/wishlist lines for ids in localStorage (max 50) |
-| T-19 | `GET /products/{slug}/availability?selections[size]=M` | Stock for a variant selection |
+| T-10 | `GET /categories` | `[ { id, slug, name, description, image, productCount } ]` — **exists** |
+| T-11 | `GET /categories/{slug}` | One category — **exists** |
+| T-12 | `GET /products` | Collection page. Filters: `category` (slug, csv), `q`, `minPrice`, `maxPrice`, `tag`, `option[color]=…`, `inStock=true`, `onSale=true`, `rating≥`; `sort` = `featured\|low\|high\|new\|rated` (the five sort options in the UI); `page`, `pageSize` (default 24, max 60). Response adds **facets**: `{ categories[{slug,count}], priceRange{min,max}, options{name:[values]}, tags[] }` (powers the filter sidebar/drawer) — **exists** (the storefront currently loads the whole catalogue through this endpoint and filters in the browser; the server-side filters/facets are tested and ready) |
+| T-13 | `GET /products/{slug}` | Product detail: gallery, variants, stock state (`in-stock|low|out`), rating summary, SEO fields, `breadcrumbs`, JSON-LD — **exists** |
+| T-14 | `GET /products/{slug}/related?limit=4` | Related products (same category/tags) — **exists** |
+| T-15 | `GET /products/recently-viewed?ids=a,b,c` | Hydrate the "recently viewed" strip (ids kept in localStorage) — **exists** |
+| T-16 | `GET /search?q=&limit=6` | Search overlay suggestions: `{ products[], categories[], pages[] }` (the instant results in `SearchOverlay`) — **exists** |
+| T-17 | `GET /search/results?q=&…` | Full search results page (same filters/sort as T-12) — **exists** |
+| T-18 | `GET /products/batch?ids=` | Hydrate cart/wishlist lines for ids in localStorage (max 50) — **exists** |
+| T-19 | `GET /products/{slug}/availability?selections[size]=M` | Stock for a variant selection — **exists** |
 
 #### T.3 Cart, wishlist, pricing
 
@@ -730,7 +734,7 @@ The frontend keeps the cart in localStorage (`carts[storeId]`). Server carts are
 
 | ID | Method & path | Purpose |
 | --- | --- | --- |
-| T-20 | `POST /cart/price` | **Stateless totals.** `{ lines:[{productId, quantity, selections}], couponCode?, delivery?: "standard\|pickup", country? }` → `{ lines[{productId,title,price,quantity,lineTotal,available,maxQuantity,warnings[]}], subtotal, discount, shipping, tax, total, freeShippingRemaining, coupon{code,type,applied,reason?}, currency }`. Mirrors `calculateCart` exactly (coupon active, `subtotal ≥ minimum`, `usageLimit 0 = unlimited`, not expired; shipping free ≥ `freeShippingOver` or shipping-type coupon; tax on `subtotal − discount`) |
+| T-20 | `POST /cart/price` | **Stateless totals.** `{ lines:[{productId, quantity, selections}], couponCode?, delivery?: "standard\|pickup", country? }` → `{ lines[{productId,title,price,quantity,lineTotal,available,maxQuantity,warnings[]}], subtotal, discount, shipping, tax, total, freeShippingRemaining, coupon{code,type,applied,reason?}, currency }`. Mirrors `calculateCart` exactly (coupon active, `subtotal ≥ minimum`, `usageLimit 0 = unlimited`, not expired; shipping free ≥ `freeShippingOver` or shipping-type coupon; tax on `subtotal − discount`) — **exists** |
 | T-21 | `POST /cart` | Create a server cart → `{ cartId, token }` (anonymous; token in `X-Cart-Token`) |
 | T-22 | `GET /cart` | Current cart (priced) |
 | T-23 | `PUT /cart/lines` | Replace all lines |
@@ -739,7 +743,7 @@ The frontend keeps the cart in localStorage (`carts[storeId]`). Server carts are
 | T-26 | `DELETE /cart/lines/{lineId}` | |
 | T-27 | `DELETE /cart` | Clear |
 | T-28 | `POST /cart/merge` | After login: merge anonymous cart into the shopper's |
-| T-29 | `POST /coupons/validate` | `{ code, subtotal, lines? }` → `{ valid, type, value, discount, message }`; `422 COUPON_*` codes (`NOT_FOUND`, `INACTIVE`, `EXPIRED`, `MIN_NOT_MET`, `LIMIT_REACHED`) — the cart/checkout "Apply" button |
+| T-29 | `POST /coupons/validate` | `{ code, subtotal, lines? }` → `{ valid, type, value, discount, message }`; `422 COUPON_*` codes (`NOT_FOUND`, `INACTIVE`, `EXPIRED`, `MIN_NOT_MET`, `LIMIT_REACHED`) — the cart/checkout "Apply" button — **exists** |
 | T-40 | `GET /wishlist` | shopper or `X-Wishlist-Token` session; returns product summaries |
 | T-41 | `PUT /wishlist/{productId}` | Add (idempotent) |
 | T-42 | `DELETE /wishlist/{productId}` | Remove (the heart toggle) |
@@ -751,14 +755,14 @@ FE: `CheckoutPage` (one-page or three-step per `settings.checkoutStyle`), `place
 
 | ID | Method & path | Purpose |
 | --- | --- | --- |
-| T-30 | `POST /orders` | **Place order.** `Idempotency-Key` required. Body (matches `PlaceOrderInput`): `{ name, email, phone, address, city, postalCode, country?, payment: "Card\|Cash on delivery\|…", delivery: "standard\|pickup", couponCode?, lines:[{productId, quantity, selections}], notes?, marketingOptIn?, acceptTerms: true }`. Server **re-prices** (never trusts client totals), checks stock atomically (decrement with `findAndModify`), upserts the customer by email, increments `used` on the coupon, allocates the next number (`#1049…` — the frontend's `1049 + orders.length` becomes a per-store atomic counter), emits `order.created` + notification + e-mails. → `201 { orderId, number, status, total, currency, trackingUrl, payment: { method, status, next? } }`. Errors: `422 OUT_OF_STOCK` `{ productId, available }`, `422 COUPON_*`, `422 PRICE_CHANGED`, `422 PICKUP_DISABLED`, `422 PAYMENT_METHOD_DISABLED` |
-| T-31 | `GET /orders/{number}?email=` | Guest order lookup/confirmation (needs `number` + matching `email`, or a signed `token` from the confirmation e-mail). Never returns internal notes |
+| T-30 | `POST /orders` | **Place order.** `Idempotency-Key` required. Body (matches `PlaceOrderInput`): `{ name, email, phone, address, city, postalCode, country?, payment: "Card\|Cash on delivery\|…", delivery: "standard\|pickup", couponCode?, lines:[{productId, quantity, selections}], notes?, marketingOptIn?, acceptTerms: true }`. Server **re-prices** (never trusts client totals), checks stock atomically (decrement with `findAndModify`), upserts the customer by email, increments `used` on the coupon, allocates the next number (`#1049…` — the frontend's `1049 + orders.length` becomes a per-store atomic counter), emits `order.created` + notification + e-mails. → `201 { orderId, number, status, total, currency, trackingUrl, payment: { method, status, next? } }`. Errors: `422 OUT_OF_STOCK` `{ productId, available }`, `422 COUPON_*`, `422 PRICE_CHANGED`, `422 PICKUP_DISABLED`, `422 PAYMENT_METHOD_DISABLED` — **exists** (rate limit 10 per 10 min per IP + store; `Idempotent-Replayed: true` on a replay; a different body is `422 IDEMPOTENCY_KEY_REUSED`; card payments are simulated `paid`, cash on delivery becomes `paid` when delivered; `expectedTotal` optional) |
+| T-31 | `GET /orders/{number}?email=` | Guest order lookup/confirmation (needs `number` + matching `email`, or a signed `token` from the confirmation e-mail). Never returns internal notes — **exists** (the e-mail must match the order, otherwise `404`; staff notes are never returned) |
 | T-32 | `GET /orders/lookup?token=` | Magic-link variant |
-| T-33 | `POST /orders/{number}/cancel` | Customer cancellation while `pending` (guest token or shopper) |
-| T-34 | `POST /payments/intent` | Payment gateway hook-up (Stripe/Konnect/Paymee…): `{ orderId }` → `{ clientSecret | redirectUrl }`. In demo mode returns `{ simulated: true }` |
-| T-35 | `POST /payments/simulate` | Demo-only: mark the order paid/failed (`{ orderId, outcome }`), gated by `DEMO_MODE` |
-| T-36 | `GET /shipping/quote?country=&postalCode=&subtotal=` | Shipping options with price/ETA (flat rate today; zones later) |
-| T-37 | `GET /checkout/config` | Payment methods enabled, pickup enabled, checkout style, countries served, tax label |
+| T-33 | `POST /orders/{number}/cancel` | Customer cancellation while `pending` (guest token or shopper) — **exists** |
+| T-34 | `POST /payments/intent` | Payment gateway hook-up (Stripe/Konnect/Paymee…): `{ orderId }` → `{ clientSecret | redirectUrl }`. In demo mode returns `{ simulated: true }` — **exists** (answers `404` unless `DEMO_MODE=true`) |
+| T-35 | `POST /payments/simulate` | Demo-only: mark the order paid/failed (`{ orderId, outcome }`), gated by `DEMO_MODE` — **exists** (answers `404` unless `DEMO_MODE=true`) |
+| T-36 | `GET /shipping/quote?country=&postalCode=&subtotal=` | Shipping options with price/ETA (flat rate today; zones later) — **exists** |
+| T-37 | `GET /checkout/config` | Payment methods enabled, pickup enabled, checkout style, countries served, tax label — **exists** |
 
 #### T.5 Engagement
 
@@ -771,7 +775,7 @@ FE: `CheckoutPage` (one-page or three-step per `settings.checkoutStyle`), `place
 | T-54 | `POST /products/{slug}/reviews` | `{ name, rating 1-5, title, body }` (moderated; `verifiedPurchase` if shopper bought it) |
 | T-55 | `POST /products/{slug}/stock-alerts` | `{ email }` — "Notify me when back in stock" |
 | T-56 | `GET /testimonials` | Curated testimonials for the section (derived from top reviews) |
-| T-57 | `POST /products/{slug}/share` | Short link (optional) |
+| T-57 | `POST /products/{slug}/share` · `GET /share/{code}` | Short link (delivered in Phase 6: stable code per product, resolves to `products/{slug}`) |
 
 #### T.6 Analytics collection
 
@@ -1118,6 +1122,8 @@ Server must enforce what the UI enforces today (never trust the client):
 - Audit log for auth events (existing), store/design/domain/team/credential/refund/export actions, impersonation.
 - Secrets only from env (`JWT_PRIVATE_KEY`, DB, Redis, mail, payment keys). Nothing in the frontend bundle. Rotate the demo account password outside `DEMO_MODE`.
 - Soft-deletes + 30-day retention; GDPR export/erase (`B-07`, `O-06`, `U-12`, `U-13`).
+
+**Phase 6 status of this checklist:** done: tenant filter + cross-tenant 404 tests, shopper/platform token separation (both directions, tested), BCrypt/hashed tokens, rate limits (shopper login/register/forgot, newsletter, contact, events, reviews, stock alerts), audit of admin and impersonation, SSRF guard on webhooks (https only, public addresses, no redirects), Swagger off in prod, GDPR export/erase. **Also done:** CORS `allowCredentials` only on `/auth/**` and `/public/stores/*/account/**` (tested); webhook deliveries connect to the IP that passed the SSRF check (TLS verified against the host name). **Known gaps:** rich-text sanitising (`R-05`) and the CSP header live on the frontend host; soft-delete retention is not scheduled.
 
 ---
 

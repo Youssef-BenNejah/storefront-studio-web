@@ -15,6 +15,8 @@ import { useStudioStore } from "@/store/useStudioStore";
 import { apiEnabled, describeError } from "@/api/client";
 import { draftApi } from "@/api/drafts";
 import { storeFromApi, useApiStores, useDeleteStore } from "@/api/stores";
+import { teamApi, useAccountInvitations } from "@/api/admin";
+import { useQueryClient } from "@tanstack/react-query";
 import { useHydrated } from "@/store/useHydrated";
 import { Storefront, StorefrontPreview } from "@/storefront/Storefront";
 import { computeUniqueness } from "@/lib/uniqueness/compute";
@@ -80,6 +82,21 @@ export default function Stores() {
   const localStores = useStudioStore((s) => s.stores);
   const remote = useApiStores();
   const removeRemote = useDeleteStore();
+  const invitations = useAccountInvitations();
+  const queryClient = useQueryClient();
+  const answerInvitation = async (id: string, accept: boolean) => {
+    try {
+      if (accept) await teamApi.accept(id);
+      else await teamApi.decline(id);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["account", "invitations"] }),
+        queryClient.invalidateQueries({ queryKey: ["stores"] }),
+      ]);
+      toast.success(accept ? "You joined the store." : "Invitation declined.");
+    } catch (err) {
+      toast.error(describeError(err));
+    }
+  };
   const [confirmName, setConfirmName] = useState("");
   const [password, setPassword] = useState("");
   const api = apiEnabled();
@@ -209,6 +226,36 @@ export default function Stores() {
             </Link>
           </div>
         </div>
+
+        {api && (invitations.data?.length ?? 0) > 0 ? (
+          <div className="ui-panel" style={{ display: "grid", gap: 10 }} data-testid="invitations">
+            <strong>Invitations</strong>
+            {invitations.data!.map((inv) => (
+              <div
+                key={inv.id}
+                style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}
+              >
+                <span style={{ flex: 1 }}>
+                  Join <b>{inv.storeName}</b> as {inv.role.toLowerCase()}
+                </span>
+                <button
+                  type="button"
+                  className="button button-primary button-sm"
+                  onClick={() => void answerInvitation(inv.id, true)}
+                >
+                  Accept
+                </button>
+                <button
+                  type="button"
+                  className="button button-outline button-sm"
+                  onClick={() => void answerInvitation(inv.id, false)}
+                >
+                  Decline
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : null}
 
         {stores.length === 0 ? (
           <div

@@ -16,6 +16,9 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiEnabled, describeError } from "@/api/client";
+import { domainApi, successApi, useDomainStatus } from "@/api/provisioning";
 import { useStudioStore } from "@/store/useStudioStore";
 import { useHydrated } from "@/store/useHydrated";
 import { Storefront } from "@/storefront/Storefront";
@@ -76,6 +79,18 @@ export default function Success({ id }: { id: string }) {
   const [email, setEmail] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [steps, setSteps] = useState<Record<string, boolean>>({});
+  // API mode (I-01..I-04, H-04/H-07): the server owns the credentials, the QR and the domain status
+  const api = apiEnabled();
+  const queryClient = useQueryClient();
+  const successQ = useQuery({
+    queryKey: ["success", id],
+    queryFn: () => successApi.get(id),
+    enabled: api && !!id,
+  });
+  const domainQ = useDomainStatus(id);
+  const [revealed, setRevealed] = useState<string | null>(null);
+  const [revealing, setRevealing] = useState(false);
+  const [mailedTo, setMailedTo] = useState<string | null>(null);
 
   useEffect(() => {
     if (store) setSession(id, true);
@@ -101,14 +116,68 @@ export default function Success({ id }: { id: string }) {
       </div>
     );
   const url = `https://${store.domain.name}`;
-  const pw = store.admin.initialPasswordPlain;
+  const apiCreds = api ? successQ.data?.credentials : undefined;
+  const adminEmail = apiCreds?.email ?? store.admin.email;
+  const pw = api ? (revealed ?? "") : store.admin.initialPasswordPlain;
+  const dns = api && domainQ.data ? domainQ.data.dnsStatus : store.domain.dnsStatus;
+  const ssl = api && domainQ.data ? domainQ.data.sslStatus : store.domain.sslStatus;
+  const canReveal = api && !!apiCreds?.available && !revealed;
+  const reveal1 = async () => {
+    setRevealing(true);
+    try {
+      const r = await successApi.reveal(id);
+      setRevealed(r.temporaryPassword);
+      setReveal(true);
+      void queryClient.invalidateQueries({ queryKey: ["success", id] });
+    } catch (err) {
+      toast.error(describeError(err));
+    } finally {
+      setRevealing(false);
+    }
+  };
+  const saved = async () => {
+    if (!api) {
+      clearPw(id);
+      toast.success("Password removed from storage");
+      return;
+    }
+    try {
+      await successApi.acknowledge(id);
+      setRevealed(null);
+      setReveal(false);
+      void queryClient.invalidateQueries({ queryKey: ["success", id] });
+      toast.success("Password removed from this page");
+    } catch (err) {
+      toast.error(describeError(err));
+    }
+  };
+  const sendMail = async () => {
+    if (api) {
+      try {
+        const r = await successApi.emailAccess(id);
+        setMailedTo(r.sentTo[0] ?? adminEmail);
+      } catch (err) {
+        toast.error(describeError(err));
+        return;
+      }
+    }
+    setEmail(true);
+  };
   const copy = (text: string, label = "Copied") => {
     void navigator.clipboard?.writeText(text);
     toast.success(label);
   };
-  const credsText = `Storefront Studio — admin credentials\n\nStore: ${store.identity.name}\nWebsite: ${url}\nAdmin: ${url}/admin\nEmail: ${store.admin.email}\nPassword: ${pw || "(already removed)"}\n\nChange this password after your first login.\n`;
+  const credsText = `Storefront Studio — admin credentials\n\nStore: ${store.identity.name}\nWebsite: ${url}\nAdmin: ${url}/admin\nEmail: ${adminEmail}\nPassword: ${pw || "(already removed)"}\n\nChange this password after your first login.\n`;
   const recheck = () => {
     setChecking(true);
+    if (api) {
+      void domainApi
+        .verify(id)
+        .then(() => queryClient.invalidateQueries({ queryKey: ["domain", id] }))
+        .catch((err: unknown) => toast.error(describeError(err)))
+        .finally(() => setChecking(false));
+      return;
+    }
     window.setTimeout(() => {
       setChecking(false);
       updateStore(id, (s) => ({
@@ -299,7 +368,16 @@ export default function Success({ id }: { id: string }) {
                     border: "1px solid var(--border)",
                   }}
                 >
-                  <QRCodeSVG value={url} size={104} aria-label={`QR code for ${url}`} />
+                  {api && successQ.data ? (
+                    <img
+                      src={`data:image/svg+xml;utf8,${encodeURIComponent(successQ.data.qr.svg)}`}
+                      width={104}
+                      height={104}
+                      alt={`QR code for ${url}`}
+                    />
+                  ) : (
+                    <QRCodeSVG value={url} size={104} aria-label={`QR code for ${url}`} />
+                  )}
                 </div>
                 <div style={{ display: "grid", gap: 8 }}>
                   <button
@@ -349,15 +427,15 @@ export default function Success({ id }: { id: string }) {
             <div className="ok-card">
               <div style={{ display: "grid", gap: 8, fontSize: 14 }}>
                 <span>
-                  Email <strong>{store.admin.email}</strong>{" "}
-                  <button type="button" className="ui-copy" onClick={() => copy(store.admin.email)}>
+                  Email <strong>{adminEmail}</strong>{" "}
+                  <button type="button" className="ui-copy" onClick={() => copy(adminEmail)}>
                     Copy
                   </button>
                 </span>
                 <span style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                   Password{" "}
                   <strong className="ui-code">
-                    {pw ? (reveal ? pw : "•".repeat(14)) : "removed"}
+                    {pw ? (reveal ? pw : "•".repeat(14)) : canReveal ? "hidden" : "removed"}
                   </strong>
                   {pw ? (
                     <>
@@ -389,18 +467,33 @@ export default function Success({ id }: { id: string }) {
                   <ShieldAlert size={16} style={{ flex: "none" }} />
                   Save this password now. For security it is shown only once.
                 </div>
+              ) : canReveal ? (
+                <div style={{ display: "grid", gap: 8 }}>
+                  <span className="muted" style={{ fontSize: 13 }}>
+                    Your temporary password is ready. It can be shown one time only.
+                  </span>
+                  <button
+                    type="button"
+                    className="button button-primary button-sm"
+                    style={{ justifySelf: "start" }}
+                    disabled={revealing}
+                    onClick={() => void reveal1()}
+                  >
+                    <Eye size={14} />
+                    {revealing ? "Revealing…" : "Reveal password (once)"}
+                  </button>
+                </div>
               ) : (
-                <span className="ui-badge ok">Password removed from this browser</span>
+                <span className="ui-badge ok">
+                  {api ? "Password already shown. Use “Forgot password” to reset it" : "Password removed from this browser"}
+                </span>
               )}
               {pw ? (
                 <button
                   type="button"
                   className="button button-outline button-sm"
                   style={{ justifySelf: "start" }}
-                  onClick={() => {
-                    clearPw(id);
-                    toast.success("Password removed from storage");
-                  }}
+                  onClick={() => void saved()}
                 >
                   <Check size={14} />I saved it
                 </button>
@@ -412,15 +505,15 @@ export default function Success({ id }: { id: string }) {
               <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 DNS{" "}
                 <span
-                  className={`ui-badge ${store.domain.dnsStatus === "verified" ? "ok" : "warn"}`}
+                  className={`ui-badge ${dns === "verified" ? "ok" : "warn"}`}
                 >
-                  {store.domain.dnsStatus === "verified" ? "✓ verified" : store.domain.dnsStatus}
+                  {dns === "verified" ? "✓ verified" : dns}
                 </span>
               </span>
               <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 SSL{" "}
-                <span className={`ui-badge ${store.domain.sslStatus === "issued" ? "ok" : "warn"}`}>
-                  {store.domain.sslStatus === "issued" ? "✓ issued" : "pending"}
+                <span className={`ui-badge ${ssl === "issued" ? "ok" : "warn"}`}>
+                  {ssl === "issued" ? "✓ issued" : ssl}
                 </span>
               </span>
               <button
@@ -506,7 +599,7 @@ export default function Success({ id }: { id: string }) {
               <button
                 type="button"
                 className="button button-outline button-md"
-                onClick={() => setEmail(true)}
+                onClick={() => void sendMail()}
               >
                 <Mail size={16} />
                 Send credentials by email
@@ -557,7 +650,7 @@ export default function Success({ id }: { id: string }) {
               </button>
             </div>
             <div className="lab-box" style={{ fontSize: 13, display: "grid", gap: 6 }}>
-              <span className="muted">To: {store.admin.email}</span>
+              <span className="muted">To: {mailedTo ?? adminEmail}</span>
               <strong>Welcome to {store.identity.name}. Your admin details</strong>
               <span>
                 Your store is live at {url}. Sign in at {url}/admin with this email. For security
@@ -569,7 +662,7 @@ export default function Success({ id }: { id: string }) {
               className="button button-primary button-md"
               onClick={() => {
                 setEmail(false);
-                toast.success(`Email sent to ${store.admin.email}`);
+                toast.success(`Email sent to ${mailedTo ?? adminEmail}`);
               }}
             >
               Done

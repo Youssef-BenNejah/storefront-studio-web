@@ -431,7 +431,11 @@ function WizardInner({
     let id = nanoid(10);
     if (apiEnabled()) {
       try {
-        const created = await createRemote.mutateAsync({ data, key: idempotencyKey.current });
+        const created = await createRemote.mutateAsync({
+          data,
+          key: idempotencyKey.current,
+          passwordMode: pwMode,
+        });
         id = created.store.id;
       } catch (err) {
         setCreating(false);
@@ -451,7 +455,12 @@ function WizardInner({
       }
     }
     const hash = await hashPassword(data.admin.password);
-    const store = buildStore(data, id, hash, "provisioning");
+    const built = buildStore(data, id, hash, "provisioning");
+    // API mode: a generated password lives on the server (shown once on the success screen), never in this cache
+    const store =
+      apiEnabled() && pwMode === "generate"
+        ? { ...built, admin: { ...built.admin, initialPasswordPlain: "" } }
+        : built;
     createStore(store);
     if (apiEnabled()) deleteRemoteDraft.mutate();
     else saveDraft(null);

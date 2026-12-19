@@ -1,3 +1,4 @@
+import { ImpersonationBanner } from "@/platform/ImpersonationBanner";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
@@ -144,6 +145,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
+      <ImpersonationBanner />
       <Toaster position="bottom-right" />
     </QueryClientProvider>
   );

@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+import { engagementApi, shopperMessage } from "@/api/shopper";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   ChevronLeft,
@@ -318,9 +320,24 @@ function Story({ variant }: { variant: number }) {
 }
 
 function Testimonials({ variant }: { variant: number }) {
-  const { store, t } = useSf();
-  const list = testimonials(store.identity.language, store.identity.name);
+  const { store, t, live } = useSf();
+  // API mode (T-56): the store's own approved reviews; with none yet the section is simply not shown
+  const real = useQuery({
+    queryKey: ["testimonials", store.id],
+    queryFn: () => engagementApi.testimonials(store.id),
+    enabled: Boolean(live),
+    staleTime: 120_000,
+  });
+  const list = live
+    ? (real.data ?? []).map((r) => ({
+        name: r.name,
+        text: r.body,
+        city: r.productTitle ?? "",
+        rating: r.rating,
+      }))
+    : testimonials(store.identity.language, store.identity.name);
   const [i, setI] = useState(0);
+  if (live && !list.length) return null;
   const Quote = ({ q }: { q: (typeof list)[number] }) => (
     <figure className="sf-quote" style={{ margin: 0 }}>
       <span aria-label={`${q.rating} / 5`} style={{ color: "#e2a62b", letterSpacing: 2 }}>
@@ -355,7 +372,7 @@ function Testimonials({ variant }: { variant: number }) {
   return (
     <section className="sf-section" id="testimonials">
       <div className="sf-wrap">
-        <SecHead eyebrow="★ 4.8 / 5" title={t.reviews} />
+        <SecHead eyebrow={live ? undefined : "★ 4.8 / 5"} title={t.reviews} />
         {variant === 2 ? (
           <div className="sf-masonry-q">
             {list.slice(0, 6).map((q) => (
@@ -481,7 +498,7 @@ function InstagramGallery() {
 }
 
 export function NewsletterForm() {
-  const { t, toast } = useSf();
+  const { t, toast, live, store } = useSf();
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const submit = (e: FormEvent) => {
@@ -491,8 +508,19 @@ export function NewsletterForm() {
       return;
     }
     setError("");
-    setEmail("");
-    toast(t.subscribed);
+    if (!live) {
+      setEmail("");
+      toast(t.subscribed);
+      return;
+    }
+    // T-50: double opt-in, the address is only kept once the link in the e-mail is opened
+    engagementApi
+      .subscribe(store.id, email.trim())
+      .then(() => {
+        setEmail("");
+        toast(t.subscribeCheck);
+      })
+      .catch((err) => setError(shopperMessage(err, t)));
   };
   return (
     <form

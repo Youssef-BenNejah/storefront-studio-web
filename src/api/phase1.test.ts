@@ -32,9 +32,17 @@ describe("draft mapping", () => {
 });
 
 describe("store mapping", () => {
-  it("builds the F-01 body without the admin account", () => {
-    const body = toCreateRequest(draft);
-    expect(body).not.toHaveProperty("admin");
+  it("builds the F-01 body with the admin sign-in block (the password only in 'own' mode)", () => {
+    const generated = toCreateRequest(draft);
+    expect(generated["admin"]).toEqual({
+      email: draft.admin.email,
+      fullName: draft.admin.fullName,
+      passwordMode: "generate",
+    });
+    expect(JSON.stringify(generated)).not.toContain(draft.admin.password);
+    const own = toCreateRequest(draft, "own");
+    expect((own["admin"] as { password: string }).password).toBe(draft.admin.password);
+    const body = generated;
     expect(body["productCount"]).toBe(draft.productCount);
     expect((body["domain"] as { name: string }).name).toBe(draft.domain.name);
   });

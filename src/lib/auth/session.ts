@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
-import { authApi } from "@/api/auth";
+import { authApi, isChallenge } from "@/api/auth";
 import { useStudioStore } from "@/store/useStudioStore";
 import {
   apiEnabled,
@@ -37,6 +37,7 @@ export interface SessionUser {
   /** API mode only. */
   id?: string;
   emailVerified?: boolean;
+  twoFactorEnabled?: boolean;
 }
 interface AuthState {
   accounts: Account[];
@@ -115,6 +116,7 @@ const toSessionUser = (user: ApiUser): SessionUser => ({
   email: user.email,
   name: user.fullName?.trim() || user.email.split("@")[0] || "",
   emailVerified: user.emailVerified ?? false,
+  twoFactorEnabled: user.twoFactorEnabled ?? false,
 });
 
 let expiryHooked = false;
@@ -148,10 +150,40 @@ export function startSession(): Promise<void> {
   return bootstrapping;
 }
 
+/** Thrown by `signIn` when the account has two-factor authentication: finish with `signInWithTwoFactor`. */
+export class TwoFactorRequiredError extends Error {
+  readonly challengeToken: string;
+  constructor(challengeToken: string) {
+    super("Two-factor authentication required");
+    this.name = "TwoFactorRequiredError";
+    this.challengeToken = challengeToken;
+  }
+}
+
+/** A-17: completes a sign-in that answered `twoFactorRequired`. */
+export async function signInWithTwoFactor(
+  challengeToken: string,
+  proof: { code?: string; recoveryCode?: string },
+): Promise<SessionUser> {
+  const data = await authApi.loginTwoFactor(challengeToken, proof);
+  forgetLocalStores();
+  const user = toSessionUser(data.user);
+  save({ ...state, user });
+  return user;
+}
+
+/** Re-reads `/auth/me` (after the two-factor setting changed). */
+export async function refreshUser(): Promise<void> {
+  if (!usingApi() || !state.user) return;
+  const me = await authApi.me();
+  save({ ...state, user: toSessionUser(me) });
+}
+
 export async function signIn(emailInput: string, password: string): Promise<SessionUser> {
   const email = clean(emailInput);
   if (usingApi()) {
     const data = await authApi.login(email, password);
+    if (isChallenge(data)) throw new TwoFactorRequiredError(data.challengeToken);
     forgetLocalStores();
     const user = toSessionUser(data.user);
     save({ ...state, user });

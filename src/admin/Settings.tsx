@@ -3,11 +3,18 @@ import { CheckCircle2, Copy, Loader2, RefreshCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { useStudioStore } from "@/store/useStudioStore";
+import { apiEnabled } from "@/api/client";
 import { hashPassword, passwordStrength, verifyPassword } from "@/lib/auth/password";
 import { dnsRecords } from "@/lib/domain/validators";
 import { Confirm, F, PageHead, Pill, Skeleton, useLatency, type PageProps } from "./shared";
+import { ApiSettingsPage } from "./SettingsApi";
+import { ApiDomainPage } from "./DomainApi";
 
-export function DomainPage({ store, storeId }: PageProps) {
+export function DomainPage(props: PageProps) {
+  return apiEnabled() ? <ApiDomainPage {...props} /> : <LocalDomainPage {...props} />;
+}
+
+function LocalDomainPage({ store, storeId }: PageProps) {
   const ready = useLatency("domain");
   const update = useStudioStore((s) => s.updateStore);
   const [busy, setBusy] = useState(false);
@@ -112,7 +119,11 @@ export function DomainPage({ store, storeId }: PageProps) {
   );
 }
 
-export function SettingsPage({ store, storeId, go }: PageProps) {
+export function SettingsPage(props: PageProps) {
+  return apiEnabled() ? <ApiSettingsPage {...props} /> : <LocalSettingsPage {...props} />;
+}
+
+function LocalSettingsPage({ store, storeId, go }: PageProps) {
   const ready = useLatency("settings");
   const update = useStudioStore((s) => s.updateStore);
   const del = useStudioStore((s) => s.deleteStore);

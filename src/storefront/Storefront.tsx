@@ -5,6 +5,7 @@ import { designTokens } from "@/lib/design/tokens";
 import { SfProvider, artFallbacks, artUrl, useSf } from "./ctx";
 import { Announcement, Header, Rail, useNavItems } from "./headers";
 import { Footer, HomePage } from "./sections";
+import { NewsletterLanding, ResetPassword, ShareRedirect } from "./Engagement";
 import {
   AccountPage,
   CartBody,
@@ -23,7 +24,7 @@ import { Price } from "./cards";
 import "./storefront.css";
 
 function Routes() {
-  const { path, store } = useSf();
+  const { path, store, live } = useSf();
   const { parts, q } = parse(path);
   const [first, second] = parts;
   if (!first) return <HomePage />;
@@ -32,6 +33,9 @@ function Routes() {
   if (first === "cart") return <CartPage />;
   if (first === "checkout") return <CheckoutPage />;
   if (first === "order" && second) return <OrderPage id={second} />;
+  if (first === "account" && second === "reset" && live) return <ResetPassword query={q} />;
+  if (first === "s" && second && live) return <ShareRedirect code={second} />;
+  if (first === "newsletter" && live) return <NewsletterLanding action={second} query={q} />;
   if (first === "account") return <AccountPage query={q} />;
   if (first === "search") return <SearchResults query={q} />;
   if (first === "pages" && second) return <StaticPage id={second} />;
@@ -398,6 +402,8 @@ export interface StorefrontProps {
   interactive?: boolean;
   demoPill?: boolean;
   manageHead?: boolean;
+  /** API mode: prices, coupons and orders go through the public API (see `SfProvider`). */
+  live?: { onOrderPlaced?: () => void } | undefined;
 }
 
 export function Storefront({
@@ -409,6 +415,7 @@ export function Storefront({
   demoPill = false,
   manageHead = false,
   cookie = true,
+  live,
 }: StorefrontProps) {
   return (
     <SfProvider
@@ -417,6 +424,7 @@ export function Storefront({
       onNavigate={onNavigate}
       interactive={interactive}
       basePath={basePath}
+      live={live}
     >
       <Shell
         interactive={interactive}

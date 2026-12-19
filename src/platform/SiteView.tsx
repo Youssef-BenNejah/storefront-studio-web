@@ -1,5 +1,8 @@
 import { Suspense, lazy, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { apiEnabled } from "@/api/client";
+import { usePublicStore } from "@/api/storefront";
 import { ArrowLeft, LayoutDashboard, ShoppingBag } from "lucide-react";
 import { useStudioStore } from "@/store/useStudioStore";
 import { useHydrated } from "@/store/useHydrated";
@@ -13,16 +16,26 @@ export function SiteView({
   storeId,
   splat,
   query,
+  preview,
 }: {
   storeId: string;
   splat: string;
   query?: string | undefined;
+  /** E-07 token: shows the unpublished draft design (the server ignores a bad or expired token). */
+  preview?: string | undefined;
 }) {
   const hydrated = useHydrated();
-  const store = useStudioStore((s) => s.stores.find((x) => x.id === storeId));
+  const localStore = useStudioStore((s) => s.stores.find((x) => x.id === storeId));
   const navigate = useNavigate();
+  const client = useQueryClient();
+  const isAdmin = splat === "admin" || splat.startsWith("admin/");
+  // API mode: the shopper's site renders what the public API serves (real products, stock, prices).
+  // A store that is not live yet answers 404 and falls back to the local preview (checkout is then unavailable).
+  const publicStore = usePublicStore(storeId, apiEnabled() && !isAdmin, preview);
+  const liveStore = isAdmin ? null : (publicStore.data ?? null);
+  const store = liveStore ?? localStore;
   const [device, setDevice] = useState<Device>("desktop");
-  if (!hydrated)
+  if (!hydrated || (apiEnabled() && !isAdmin && publicStore.isPending))
     return <div className="min-h-screen grid place-items-center muted">Loading your store…</div>;
   if (!store) {
     return (
@@ -46,7 +59,6 @@ export function SiteView({
     );
   }
   const path = splat + (query ? `?${query}` : "");
-  const isAdmin = splat === "admin" || splat.startsWith("admin/");
   const go = (p: string) => {
     const [pathname = "", q = ""] = p.split("?");
     const clean = pathname.replace(/^\/+/, "");
@@ -123,6 +135,14 @@ export function SiteView({
               path={path}
               onNavigate={go}
               basePath={`/site/${storeId}/`}
+              live={
+                liveStore
+                  ? {
+                      onOrderPlaced: () =>
+                        void client.invalidateQueries({ queryKey: ["public", storeId, "store"] }),
+                    }
+                  : undefined
+              }
               demoPill
               manageHead={false}
             />

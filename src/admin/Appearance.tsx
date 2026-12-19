@@ -1,9 +1,17 @@
-import { useMemo, useState } from "react";
-import { History, Redo2, RotateCcw, Undo2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ExternalLink, History, Redo2, RotateCcw, Undo2 } from "lucide-react";
 import { nanoid } from "nanoid";
 import { toast } from "sonner";
 import type { DesignConfig } from "@/types/store";
 import { useStudioStore } from "@/store/useStudioStore";
+import { apiEnabled, describeError } from "@/api/client";
+import {
+  designAdminApi,
+  useDesignHistory,
+  useDesignRefresh,
+  useDesignState,
+  type DesignState,
+} from "@/api/designAdmin";
 import { StorefrontPreview } from "@/storefront/Storefront";
 import { BrowserFrame, type Device } from "@/platform/BrowserFrame";
 import {
@@ -18,16 +26,47 @@ import "@/platform/platform.css";
 import { PageHead, Pill, Skeleton, dateTimeFmt, useLatency, type PageProps } from "./shared";
 
 const tabs = ["Palette", "Typography", "Style", "Components", "Layout", "Content"] as const;
-export default function Appearance({ store, storeId }: PageProps) {
+
+export default function Appearance(props: PageProps) {
+  return apiEnabled() ? <ApiAppearance {...props} /> : <LocalAppearance {...props} />;
+}
+
+/** One row of the version list, whatever its source. */
+interface HistoryRow {
+  id: string;
+  label: string;
+  color: string | null;
+  note?: string | null;
+  current?: boolean;
+  onRestore: () => void;
+}
+
+interface EditorProps {
+  store: PageProps["store"];
+  design: DesignConfig;
+  past: DesignConfig[];
+  future: DesignConfig[];
+  onChange: (next: DesignConfig) => void;
+  onUndo: () => void;
+  onRedo: () => void;
+  dirty: boolean;
+  /** Short status next to the title, e.g. "Saving…" / "Draft saved". */
+  status?: string | undefined;
+  error?: string | undefined;
+  busy?: boolean;
+  history: HistoryRow[];
+  historyLoading?: boolean;
+  onPublish: () => void;
+  onDiscard: () => void;
+  onPreview?: (() => void) | undefined;
+}
+
+function LocalAppearance({ store, storeId }: PageProps) {
   const ready = useLatency("appearance");
-  const saveDesign = useStudioStore((s) => s.saveDesign);
   const update = useStudioStore((s) => s.updateStore);
   const [draft, setDraft] = useState<DesignConfig>(store.design);
   const [past, setPast] = useState<DesignConfig[]>([]);
   const [future, setFuture] = useState<DesignConfig[]>([]);
-  const [tab, setTab] = useState<(typeof tabs)[number]>("Palette");
-  const [device, setDevice] = useState<Device>("desktop");
-  const [showHistory, setShowHistory] = useState(false);
   const dirty = useMemo(
     () => JSON.stringify(draft) !== JSON.stringify(store.design),
     [draft, store.design],
@@ -37,8 +76,6 @@ export default function Appearance({ store, storeId }: PageProps) {
     setFuture([]);
     setDraft(next);
   };
-  const previewStore = useMemo(() => ({ ...store, design: draft }), [store, draft]);
-  const lang = store.identity.language;
   const publish = () => {
     update(storeId, (s) => ({
       ...s,
@@ -59,6 +96,315 @@ export default function Appearance({ store, storeId }: PageProps) {
         <Skeleton />
       </div>
     );
+  return (
+    <Editor
+      store={store}
+      design={draft}
+      past={past}
+      future={future}
+      onChange={change}
+      onUndo={() => {
+        const prev = past[past.length - 1];
+        if (!prev) return;
+        setFuture([draft, ...future]);
+        setPast(past.slice(0, -1));
+        setDraft(prev);
+      }}
+      onRedo={() => {
+        const nx = future[0];
+        if (!nx) return;
+        setPast([...past, draft]);
+        setFuture(future.slice(1));
+        setDraft(nx);
+      }}
+      dirty={dirty}
+      history={store.settings.designHistory.map((h) => ({
+        id: h.id,
+        label: dateTimeFmt(h.createdAt),
+        color: h.design.palette.primary,
+        onRestore: () => change(h.design),
+      }))}
+      onPublish={publish}
+      onDiscard={() => {
+        setDraft(store.design);
+        setPast([]);
+        setFuture([]);
+      }}
+    />
+  );
+}
+
+const AUTOSAVE_MS = 800;
+
+/** API mode: the draft autosaves (Q-02, 800 ms debounce, ETag), Publish is Q-04, Discard Q-03, versions Q-05..Q-07. */
+function ApiAppearance({ store, storeId }: PageProps) {
+  const state = useDesignState(storeId);
+  if (state.isPending)
+    return (
+      <div className="ad-page">
+        <Skeleton />
+      </div>
+    );
+  if (state.isError || !state.data)
+    return (
+      <div className="ad-page">
+        <div className="ad-empty">
+          <b style={{ fontSize: 18, color: "var(--ad-text)" }}>Could not load the design</b>
+          <span>{describeError(state.error)}</span>
+          <button type="button" className="ad-btn primary" onClick={() => void state.refetch()}>
+            Try again
+          </button>
+        </div>
+      </div>
+    );
+  return <ApiEditor store={store} storeId={storeId} initial={state.data} />;
+}
+
+function ApiEditor({
+  store,
+  storeId,
+  initial,
+}: {
+  store: PageProps["store"];
+  storeId: string;
+  initial: DesignState;
+}) {
+  const refresh = useDesignRefresh(storeId);
+  const [published, setPublished] = useState(initial.published);
+  const [design, setDesign] = useState<DesignConfig>(
+    initial.draft?.config ?? initial.published.config,
+  );
+  const [hasDraft, setHasDraft] = useState(Boolean(initial.draft));
+  const [past, setPast] = useState<DesignConfig[]>([]);
+  const [future, setFuture] = useState<DesignConfig[]>([]);
+  const [status, setStatus] = useState<"idle" | "pending" | "saving" | "saved" | "error">(
+    initial.draft ? "saved" : "idle",
+  );
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const etag = useRef<string | null>(initial.draft?.etag ?? null);
+  const timer = useRef<number | null>(null);
+  const latest = useRef(design);
+  const inFlight = useRef<Promise<void> | null>(null);
+  const history = useDesignHistory(storeId, true);
+
+  const dirty = hasDraft || JSON.stringify(design) !== JSON.stringify(published.config);
+
+  const save = async (): Promise<void> => {
+    if (timer.current !== null) {
+      window.clearTimeout(timer.current);
+      timer.current = null;
+    }
+    // saves never overlap: the ETag of the previous one is what the next one must send
+    if (inFlight.current) await inFlight.current;
+    const body = latest.current;
+    setStatus("saving");
+    const run = (async () => {
+      try {
+        etag.current = (await designAdminApi.saveDraft(storeId, body, etag.current ?? undefined)) ?? etag.current;
+        setHasDraft(true);
+        setError("");
+        setStatus("saved");
+      } catch (err) {
+        setStatus("error");
+        setError(describeError(err));
+        throw err;
+      }
+    })();
+    inFlight.current = run.catch(() => undefined).finally(() => {
+      inFlight.current = null;
+    });
+    await run;
+  };
+
+  const change = (next: DesignConfig) => {
+    setPast((p) => [...p.slice(-40), design]);
+    setFuture([]);
+    latest.current = next;
+    setDesign(next);
+    setStatus("pending");
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => void save().catch(() => undefined), AUTOSAVE_MS);
+  };
+  const jump = (next: DesignConfig) => {
+    latest.current = next;
+    setDesign(next);
+    setStatus("pending");
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => void save().catch(() => undefined), AUTOSAVE_MS);
+  };
+
+  // leaving the page with an edit still waiting: write it now rather than lose it
+  useEffect(
+    () => () => {
+      if (timer.current !== null) {
+        window.clearTimeout(timer.current);
+        void designAdminApi
+          .saveDraft(storeId, latest.current, etag.current ?? undefined)
+          .catch(() => undefined);
+      }
+    },
+    [storeId],
+  );
+
+  const publish = async () => {
+    setBusy(true);
+    try {
+      if (status === "pending" || status === "error" || !hasDraft) await save();
+      else if (inFlight.current) await inFlight.current;
+      const result = await designAdminApi.publish(storeId);
+      setPublished({
+        version: result.version,
+        config: latest.current,
+        publishedAt: result.publishedAt,
+        uniquenessScore: result.uniquenessScore,
+      });
+      setHasDraft(false);
+      etag.current = null;
+      setPast([]);
+      setFuture([]);
+      setStatus("idle");
+      setError("");
+      refresh();
+      toast.success("Published. Your storefront is updated.");
+    } catch (err) {
+      setError(describeError(err));
+      toast.error(describeError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const discard = async () => {
+    setBusy(true);
+    try {
+      if (timer.current !== null) window.clearTimeout(timer.current);
+      timer.current = null;
+      if (inFlight.current) await inFlight.current;
+      if (hasDraft) await designAdminApi.discard(storeId);
+      latest.current = published.config;
+      setDesign(published.config);
+      setHasDraft(false);
+      etag.current = null;
+      setPast([]);
+      setFuture([]);
+      setStatus("idle");
+      setError("");
+      refresh();
+    } catch (err) {
+      toast.error(describeError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const restore = async (version: number) => {
+    setBusy(true);
+    try {
+      if (timer.current !== null) window.clearTimeout(timer.current);
+      timer.current = null;
+      if (inFlight.current) await inFlight.current;
+      const next = await designAdminApi.restore(storeId, version);
+      if (next.draft) {
+        setPast((p) => [...p.slice(-40), design]);
+        setFuture([]);
+        latest.current = next.draft.config;
+        setDesign(next.draft.config);
+        etag.current = next.draft.etag;
+        setHasDraft(true);
+        setStatus("saved");
+      }
+      refresh();
+      toast.success(`Version ${version} restored into your draft. Publish to put it live.`);
+    } catch (err) {
+      toast.error(describeError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const preview = async () => {
+    try {
+      if (status === "pending" || status === "error") await save();
+      const token = await designAdminApi.previewToken(storeId);
+      window.open(token.url, "_blank", "noopener");
+    } catch (err) {
+      toast.error(describeError(err));
+    }
+  };
+
+  const rows: HistoryRow[] = (history.data ?? []).map((h) => ({
+    id: String(h.version),
+    label: `v${h.version}${h.state === "published" ? " · live" : ""} · ${
+      h.publishedAt ? dateTimeFmt(Date.parse(h.publishedAt)) : "draft"
+    }`,
+    color: null,
+    note: h.note,
+    current: h.state === "published",
+    onRestore: () => void restore(h.version),
+  }));
+  return (
+    <Editor
+      store={store}
+      design={design}
+      past={past}
+      future={future}
+      onChange={change}
+      onUndo={() => {
+        const prev = past[past.length - 1];
+        if (!prev) return;
+        setFuture([design, ...future]);
+        setPast(past.slice(0, -1));
+        jump(prev);
+      }}
+      onRedo={() => {
+        const nx = future[0];
+        if (!nx) return;
+        setPast([...past, design]);
+        setFuture(future.slice(1));
+        jump(nx);
+      }}
+      dirty={dirty}
+      status={
+        status === "saving"
+          ? "Saving…"
+          : status === "pending"
+            ? "Unsaved edits…"
+            : status === "saved"
+              ? "Draft saved"
+              : undefined
+      }
+      error={status === "error" || error ? error : undefined}
+      busy={busy}
+      history={rows}
+      historyLoading={history.isPending}
+      onPublish={() => void publish()}
+      onDiscard={() => void discard()}
+      onPreview={() => void preview()}
+    />
+  );
+}
+
+function Editor({
+  store,
+  design: draft,
+  past,
+  future,
+  onChange: change,
+  onUndo,
+  onRedo,
+  dirty,
+  status,
+  error,
+  busy = false,
+  history,
+  historyLoading = false,
+  onPublish,
+  onDiscard,
+  onPreview,
+}: EditorProps) {
+  const [tab, setTab] = useState<(typeof tabs)[number]>("Palette");
+  const [device, setDevice] = useState<Device>("desktop");
+  const [showHistory, setShowHistory] = useState(false);
+  const previewStore = useMemo(() => ({ ...store, design: draft }), [store, draft]);
+  const lang = store.identity.language;
   const panel = () => {
     const p = { design: draft, onChange: change, language: lang };
     switch (tab) {
@@ -91,13 +437,7 @@ export default function Appearance({ store, storeId }: PageProps) {
               className="ad-btn sm"
               disabled={!past.length}
               aria-label="Undo"
-              onClick={() => {
-                const prev = past[past.length - 1];
-                if (!prev) return;
-                setFuture([draft, ...future]);
-                setPast(past.slice(0, -1));
-                setDraft(prev);
-              }}
+              onClick={onUndo}
             >
               <Undo2 size={14} />
             </button>
@@ -106,13 +446,7 @@ export default function Appearance({ store, storeId }: PageProps) {
               className="ad-btn sm"
               disabled={!future.length}
               aria-label="Redo"
-              onClick={() => {
-                const nx = future[0];
-                if (!nx) return;
-                setPast([...past, draft]);
-                setFuture(future.slice(1));
-                setDraft(nx);
-              }}
+              onClick={onRedo}
             >
               <Redo2 size={14} />
             </button>
@@ -122,28 +456,49 @@ export default function Appearance({ store, storeId }: PageProps) {
               onClick={() => setShowHistory(!showHistory)}
             >
               <History size={14} />
-              History ({store.settings.designHistory.length})
+              History ({history.length})
             </button>
+            {onPreview ? (
+              <button type="button" className="ad-btn sm" onClick={onPreview}>
+                <ExternalLink size={14} />
+                Preview
+              </button>
+            ) : null}
             <button
               type="button"
               className="ad-btn"
-              disabled={!dirty}
-              onClick={() => {
-                setDraft(store.design);
-                setPast([]);
-                setFuture([]);
-              }}
+              disabled={!dirty || busy}
+              onClick={onDiscard}
             >
               <RotateCcw size={14} />
               Discard
             </button>
-            <button type="button" className="ad-btn primary" disabled={!dirty} onClick={publish}>
-              {dirty ? "Publish changes" : "Published"}
+            <button
+              type="button"
+              className="ad-btn primary"
+              disabled={!dirty || busy}
+              onClick={onPublish}
+            >
+              {busy ? "Working…" : dirty ? "Publish changes" : "Published"}
             </button>
           </>
         }
       />
-      {dirty ? <Pill kind="warn">Unpublished changes</Pill> : null}
+      {dirty || status || error ? (
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          {dirty ? <Pill kind="warn">Unpublished changes</Pill> : null}
+          {status ? (
+            <span className="ad-sub" role="status">
+              {status}
+            </span>
+          ) : null}
+          {error ? (
+            <span className="ad-err" role="alert">
+              {error}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       <div
         className="ad-split"
         style={{
@@ -184,28 +539,31 @@ export default function Appearance({ store, storeId }: PageProps) {
           {showHistory ? (
             <div style={{ display: "grid", gap: 8 }}>
               <h3 style={{ margin: 0, fontSize: 14 }}>Version history</h3>
-              {store.settings.designHistory.length === 0 ? (
+              {historyLoading ? (
+                <span className="ad-sub">Loading…</span>
+              ) : history.length === 0 ? (
                 <span className="ad-sub">Published versions will be listed here.</span>
               ) : (
-                store.settings.designHistory.map((h) => (
+                history.map((h) => (
                   <div
                     key={h.id}
                     style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}
                   >
-                    <i
-                      style={{
-                        width: 22,
-                        height: 22,
-                        borderRadius: 6,
-                        background: h.design.palette.primary,
-                      }}
-                    />
-                    {dateTimeFmt(h.createdAt)}
+                    {h.color ? (
+                      <i
+                        style={{ width: 22, height: 22, borderRadius: 6, background: h.color }}
+                      />
+                    ) : null}
+                    <span>
+                      {h.label}
+                      {h.note ? <span className="ad-sub"> · {h.note}</span> : null}
+                    </span>
                     <button
                       type="button"
                       className="ad-btn sm"
                       style={{ marginInlineStart: "auto" }}
-                      onClick={() => change(h.design)}
+                      disabled={busy || h.current}
+                      onClick={h.onRestore}
                     >
                       Restore
                     </button>

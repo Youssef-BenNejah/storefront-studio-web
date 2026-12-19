@@ -10,6 +10,8 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AcceptInvitationRouteImport } from './routes/accept-invitation'
+import { Route as AdminPlatformRouteImport } from './routes/admin-platform'
 import { Route as CreateRouteImport } from './routes/create'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as StoresRouteImport } from './routes/stores'
@@ -22,6 +24,16 @@ import { Route as SiteStoreIdSplatRouteImport } from './routes/site.$storeId.$'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AcceptInvitationRoute = AcceptInvitationRouteImport.update({
+  id: '/accept-invitation',
+  path: '/accept-invitation',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminPlatformRoute = AdminPlatformRouteImport.update({
+  id: '/admin-platform',
+  path: '/admin-platform',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CreateRoute = CreateRouteImport.update({
@@ -67,6 +79,8 @@ const SiteStoreIdSplatRoute = SiteStoreIdSplatRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/accept-invitation': typeof AcceptInvitationRoute
+  '/admin-platform': typeof AdminPlatformRoute
   '/create': typeof CreateRouteWithChildren
   '/reset-password': typeof ResetPasswordRoute
   '/stores': typeof StoresRoute
@@ -78,6 +92,8 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/accept-invitation': typeof AcceptInvitationRoute
+  '/admin-platform': typeof AdminPlatformRoute
   '/create': typeof CreateRouteWithChildren
   '/reset-password': typeof ResetPasswordRoute
   '/stores': typeof StoresRoute
@@ -90,6 +106,8 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/accept-invitation': typeof AcceptInvitationRoute
+  '/admin-platform': typeof AdminPlatformRoute
   '/create': typeof CreateRouteWithChildren
   '/reset-password': typeof ResetPasswordRoute
   '/stores': typeof StoresRoute
@@ -103,6 +121,8 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/accept-invitation'
+    | '/admin-platform'
     | '/create'
     | '/reset-password'
     | '/stores'
@@ -114,6 +134,8 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/accept-invitation'
+    | '/admin-platform'
     | '/create'
     | '/reset-password'
     | '/stores'
@@ -125,6 +147,8 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/accept-invitation'
+    | '/admin-platform'
     | '/create'
     | '/reset-password'
     | '/stores'
@@ -137,6 +161,8 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AcceptInvitationRoute: typeof AcceptInvitationRoute
+  AdminPlatformRoute: typeof AdminPlatformRoute
   CreateRoute: typeof CreateRouteWithChildren
   ResetPasswordRoute: typeof ResetPasswordRoute
   StoresRoute: typeof StoresRoute
@@ -152,6 +178,20 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/accept-invitation': {
+      id: '/accept-invitation'
+      path: '/accept-invitation'
+      fullPath: '/accept-invitation'
+      preLoaderRoute: typeof AcceptInvitationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin-platform': {
+      id: '/admin-platform'
+      path: '/admin-platform'
+      fullPath: '/admin-platform'
+      preLoaderRoute: typeof AdminPlatformRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/create': {
@@ -228,6 +268,8 @@ const CreateRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AcceptInvitationRoute: AcceptInvitationRoute,
+  AdminPlatformRoute: AdminPlatformRoute,
   CreateRoute: CreateRouteWithChildren,
   ResetPasswordRoute: ResetPasswordRoute,
   StoresRoute: StoresRoute,

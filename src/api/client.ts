@@ -2,7 +2,8 @@
  * HTTP client for the Storefront Studio backend (docs/BACKEND-API.md §7.2).
  *
  *  - base URL from `VITE_API_BASE_URL` (empty string = same origin, e.g. behind a Netlify proxy)
- *  - cookies are always sent (`credentials: "include"`): the refresh token is an HttpOnly cookie
+ *  - cookies are sent only to `/auth/*` and the shopper `/account/*` routes (`needsCookie`): the refresh tokens are HttpOnly cookies;
+ *    every other call is bearer-only and goes with `credentials: "omit"` (the API answers CORS credentials for those paths only)
  *  - the access token lives in memory only, never in storage
  *  - a 401 triggers ONE shared `POST /auth/refresh` (single flight) and the request is retried once
  *  - success envelopes are unwrapped, RFC 7807 problems become `ApiError`
@@ -33,6 +34,8 @@ export class ApiError extends Error {
   readonly requestId: string | undefined;
   /** Seconds from the `Retry-After` header (423 / 429). */
   readonly retryAfter: number | undefined;
+  /** Extra members of the problem body, e.g. `{ productId, available }` on OUT_OF_STOCK. */
+  readonly extra: Record<string, unknown>;
 
   constructor(init: {
     status: number;
@@ -41,6 +44,7 @@ export class ApiError extends Error {
     errors?: FieldIssue[] | undefined;
     requestId?: string | undefined;
     retryAfter?: number | undefined;
+    extra?: Record<string, unknown> | undefined;
   }) {
     super(init.detail);
     this.name = "ApiError";
@@ -50,6 +54,7 @@ export class ApiError extends Error {
     this.errors = init.errors ?? [];
     this.requestId = init.requestId;
     this.retryAfter = init.retryAfter;
+    this.extra = init.extra ?? {};
   }
 }
 
@@ -117,6 +122,7 @@ function toApiError(res: Response, body: unknown): ApiError {
     errors: Array.isArray(problem.errors) ? problem.errors : [],
     requestId: problem.requestId ?? res.headers.get("X-Request-Id") ?? undefined,
     retryAfter: Number.isFinite(retry) && retry > 0 ? retry : undefined,
+    extra: problem as Record<string, unknown>,
   });
 }
 
@@ -132,6 +138,7 @@ export interface ApiUser {
   fullName?: string | null;
   role: string;
   emailVerified?: boolean;
+  twoFactorEnabled?: boolean;
   createdAt?: string | null;
   stores?: { storeId: string; name: string; role: string }[];
 }
@@ -188,6 +195,10 @@ export interface RequestOptions {
   form?: FormData;
 }
 
+/** `/auth/*` (platform refresh cookie) and `/public/stores/{key}/account/*` (shopper `sf_refresh` cookie). */
+export const needsCookie = (path: string): boolean =>
+  path.startsWith("/auth/") || /^\/public\/stores\/[^/]+\/account\//.test(path);
+
 async function send(path: string, opts: RequestOptions): Promise<Response> {
   const headers: Record<string, string> = {
     Accept: "application/json",
@@ -203,7 +214,9 @@ async function send(path: string, opts: RequestOptions): Promise<Response> {
   try {
     return await fetch(url(path), {
       method: opts.method ?? (opts.body === undefined && !opts.form ? "GET" : "POST"),
-      credentials: "include",
+      // only the two refresh-cookie families get credentials; every other call is bearer-only (the API's CORS
+      // answers `Allow-Credentials` for exactly these paths)
+      credentials: needsCookie(path) ? "include" : "omit",
       headers,
       ...(opts.form
         ? { body: opts.form }
@@ -225,9 +238,8 @@ async function send(path: string, opts: RequestOptions): Promise<Response> {
 /** Sends the request, retrying once after a silent refresh on 401. Returns the raw response. */
 async function exchange(path: string, opts: RequestOptions): Promise<Response> {
   // a generated key must survive the retry, otherwise the retry would be a second operation
-  const stable: RequestOptions = opts.idempotencyKey === true
-    ? { ...opts, idempotencyKey: newIdempotencyKey() }
-    : opts;
+  const stable: RequestOptions =
+    opts.idempotencyKey === true ? { ...opts, idempotencyKey: newIdempotencyKey() } : opts;
   let res = await send(path, stable);
 
   if (res.status === 401 && opts.refresh !== false) {
@@ -241,6 +253,16 @@ async function exchange(path: string, opts: RequestOptions): Promise<Response> {
   }
 
   return res;
+}
+
+/** The raw response (streams, downloads), after the same silent refresh as `request`. Does not throw on 4xx/5xx. */
+export async function requestRaw(path: string, opts: RequestOptions = {}): Promise<Response> {
+  return exchange(path, opts);
+}
+
+/** Turns a failed raw response into the usual `ApiError`. */
+export async function problemOf(res: Response): Promise<ApiError> {
+  return toApiError(res, await readJson(res));
 }
 
 /** Downloads a file (CSV export...) with the bearer token. Throws `ApiError` on a problem response. */
@@ -260,6 +282,24 @@ export async function request<T = void>(path: string, opts: RequestOptions = {})
   return (envelope && "data" in envelope ? envelope.data : body) as T;
 }
 
+/** Like `request`, but also hands back the response headers (ETag on draft saves). */
+export async function requestWithHeaders<T = void>(
+  path: string,
+  opts: RequestOptions = {},
+): Promise<{ data: T; headers: Headers; status: number }> {
+  const res = await exchange(path, opts);
+  if (res.status === 204 || res.status === 205)
+    return { data: undefined as T, headers: res.headers, status: res.status };
+  const body = await readJson(res);
+  if (!res.ok) throw toApiError(res, body);
+  const envelope = body as { data?: T } | null;
+  return {
+    data: (envelope && "data" in envelope ? envelope.data : body) as T,
+    headers: res.headers,
+    status: res.status,
+  };
+}
+
 // ---------------------------------------------------------------- messages for the UI
 
 function wait(seconds: number): string {
@@ -270,7 +310,8 @@ function wait(seconds: number): string {
 
 /** A sentence a person can act on. Switches on `code`, never on the server's wording. */
 export function describeError(err: unknown): string {
-  if (!(err instanceof ApiError)) return err instanceof Error ? err.message : "Something went wrong.";
+  if (!(err instanceof ApiError))
+    return err instanceof Error ? err.message : "Something went wrong.";
   const retry = err.retryAfter ? ` Try again in ${wait(err.retryAfter)}.` : "";
   switch (err.code) {
     case "BAD_CREDENTIALS":

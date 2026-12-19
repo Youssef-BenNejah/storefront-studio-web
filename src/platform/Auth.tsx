@@ -1,7 +1,14 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Eye, EyeOff } from "lucide-react";
-import { PASSWORD_HINT, DEMO_ACCOUNT, useAuth, usingApi } from "@/lib/auth/session";
+import {
+  PASSWORD_HINT,
+  DEMO_ACCOUNT,
+  TwoFactorRequiredError,
+  signInWithTwoFactor,
+  useAuth,
+  usingApi,
+} from "@/lib/auth/session";
 import { authApi } from "@/api/auth";
 import { describeError, fieldErrors } from "@/api/client";
 import { PlatformLogo } from "./chrome";
@@ -21,6 +28,10 @@ export default function Auth() {
   const [fields, setFields] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  // A-17: set once the password was right and the account asks for a second factor
+  const [challenge, setChallenge] = useState<string | null>(null);
+  const [code, setCode] = useState("");
+  const [useRecovery, setUseRecovery] = useState(false);
   const api = usingApi();
 
   useEffect(() => {
@@ -47,10 +58,18 @@ export default function Auth() {
         setNotice("If an account exists for this email, a reset link is on its way.");
         return;
       }
-      if (mode === "signin") await signIn(email, password);
+      if (challenge) {
+        const proof = useRecovery ? { recoveryCode: code.trim() } : { code: code.replace(/\s/g, "") };
+        await signInWithTwoFactor(challenge, proof);
+      } else if (mode === "signin") await signIn(email, password);
       else await signUp(email, password, name);
       await navigate({ to: "/stores", replace: true });
     } catch (err) {
+      if (err instanceof TwoFactorRequiredError) {
+        setChallenge(err.challengeToken);
+        setCode("");
+        return;
+      }
       const inline = fieldErrors(err);
       setFields(inline);
       // a message under each field is enough when the server only complained about fields
@@ -60,10 +79,14 @@ export default function Auth() {
     }
   };
 
-  const title =
-    mode === "signin" ? "Welcome back" : mode === "signup" ? "Create your account" : "Reset your password";
-  const lead =
-    mode === "signin"
+  const title = challenge
+    ? "Two-factor authentication"
+    : mode === "signin" ? "Welcome back" : mode === "signup" ? "Create your account" : "Reset your password";
+  const lead = challenge
+    ? useRecovery
+      ? "Enter one of your recovery codes. Each works once."
+      : "Enter the 6-digit code from your authenticator app."
+    : mode === "signin"
       ? "Sign in to manage your stores."
       : mode === "signup"
         ? "One account for all your stores."
@@ -82,7 +105,7 @@ export default function Auth() {
           </p>
         </div>
 
-        {mode !== "forgot" ? (
+        {mode !== "forgot" && !challenge ? (
           <div className="au-tabs" role="tablist" aria-label="Authentication">
             {(["signin", "signup"] as const).map((m) => (
               <button
@@ -99,7 +122,22 @@ export default function Auth() {
         ) : null}
 
         <form onSubmit={(e) => void submit(e)} className="au-form" noValidate={false}>
-          {mode === "signup" ? (
+          {challenge ? (
+            <label className="ui-field">
+              <span>{useRecovery ? "Recovery code" : "Authentication code"}</span>
+              <input
+                className="ui-input"
+                inputMode={useRecovery ? "text" : "numeric"}
+                autoComplete="one-time-code"
+                autoFocus
+                required
+                value={code}
+                aria-label={useRecovery ? "Recovery code" : "Authentication code"}
+                onChange={(e) => setCode(e.target.value)}
+              />
+            </label>
+          ) : null}
+          {challenge ? null : mode === "signup" ? (
             <label className="ui-field">
               <span>Full name</span>
               <input
@@ -112,6 +150,7 @@ export default function Auth() {
               {fields["fullName"] ? <small className="au-err">{fields["fullName"]}</small> : null}
             </label>
           ) : null}
+          {challenge ? null : (
           <label className="ui-field">
             <span>Email</span>
             <input
@@ -125,7 +164,8 @@ export default function Auth() {
             />
             {fields["email"] ? <small className="au-err">{fields["email"]}</small> : null}
           </label>
-          {mode === "forgot" ? null : (
+          )}
+          {mode === "forgot" || challenge ? null : (
           <label className="ui-field">
             <span>Password</span>
             <span className="au-pw">
@@ -150,7 +190,34 @@ export default function Auth() {
             {mode === "signup" ? <small className="muted">{PASSWORD_HINT}</small> : null}
           </label>
           )}
-          {mode === "signin" && api ? (
+          {challenge ? (
+            <>
+              <button
+                type="button"
+                className="au-link"
+                onClick={() => {
+                  setUseRecovery(!useRecovery);
+                  setCode("");
+                  setError("");
+                }}
+              >
+                {useRecovery ? "Use an authenticator code" : "Use a recovery code instead"}
+              </button>
+              <button
+                type="button"
+                className="au-link"
+                onClick={() => {
+                  setChallenge(null);
+                  setCode("");
+                  setUseRecovery(false);
+                  setError("");
+                }}
+              >
+                Back to sign in
+              </button>
+            </>
+          ) : null}
+          {mode === "signin" && api && !challenge ? (
             <button type="button" className="au-link" onClick={() => switchMode("forgot")}>
               Forgot password?
             </button>
@@ -168,7 +235,9 @@ export default function Auth() {
           <button className="button button-primary button-md" type="submit" disabled={busy}>
             {busy
               ? "Please wait…"
-              : mode === "signin"
+              : challenge
+                ? "Verify"
+                : mode === "signin"
                 ? "Sign in"
                 : mode === "signup"
                   ? "Create account"

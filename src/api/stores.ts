@@ -57,10 +57,20 @@ export const storeKeys = {
   one: (id: string) => ["stores", "one", id] as const,
 };
 
-/** The F-01 body: the wizard data minus the admin account (which belongs to phase 5). */
-export function toCreateRequest(data: WizardData): Record<string, unknown> {
+/** The F-01 body, including the admin sign-in block (phase 5). */
+export function toCreateRequest(
+  data: WizardData,
+  passwordMode: "generate" | "own" = "generate",
+): Record<string, unknown> {
   const s = data.settings;
   return {
+    // the sign-in of the new store's admin: "generate" lets the server make a temporary password (shown once)
+    admin: {
+      email: data.admin.email,
+      fullName: data.admin.fullName,
+      passwordMode,
+      ...(passwordMode === "own" ? { password: data.admin.password } : {}),
+    },
     identity: { ...data.identity, logoDataUrl: data.identity.logoDataUrl || null },
     domain: {
       name: data.domain.name,
@@ -135,9 +145,9 @@ export const storeApi = {
   /** F-03. */
   get: (id: string) => request<ApiStore>(`/stores/${encodeURIComponent(id)}`),
   /** F-01. Reuse the same key to retry the same attempt. */
-  create: (data: WizardData, idempotencyKey: string) =>
+  create: (data: WizardData, idempotencyKey: string, passwordMode: "generate" | "own" = "generate") =>
     request<CreatedStore>("/stores", {
-      body: toCreateRequest(data),
+      body: toCreateRequest(data, passwordMode),
       idempotencyKey,
     }),
   /** F-07. */
@@ -163,8 +173,8 @@ export function useApiStores() {
 export function useCreateStore() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (input: { data: WizardData; key: string }) =>
-      storeApi.create(input.data, input.key),
+    mutationFn: (input: { data: WizardData; key: string; passwordMode?: "generate" | "own" }) =>
+      storeApi.create(input.data, input.key, input.passwordMode),
     onSuccess: () => client.invalidateQueries({ queryKey: storeKeys.all }),
   });
 }
