@@ -1,3 +1,4 @@
+import { DraftHistory } from "./DraftHistory";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, Eye, Redo2, Save, Undo2, X } from "lucide-react";
@@ -11,6 +12,8 @@ import { ApiError, apiEnabled, describeError, fieldErrors, newIdempotencyKey } f
 import { fromDraftPayload, useDeleteDraft, useSaveDraft, useServerDraft } from "@/api/drafts";
 import { useServerUniqueness } from "@/api/design";
 import { useApiStores, useCreateStore } from "@/api/stores";
+import { useCatalogSeed } from "@/api/reference";
+import { loadRealCatalog } from "@/lib/data/catalogs";
 import { useHydrated } from "@/store/useHydrated";
 import { hashPassword, generatePassword } from "@/lib/auth/password";
 import { validateDomain } from "@/lib/domain/validators";
@@ -355,16 +358,35 @@ function WizardInner({
   );
   const setDesign = (next: DesignConfig) => onDesign(() => next);
   const deferred = useDeferredValue(data);
-  const previewStore = useMemo(
-    () =>
-      buildStore(
-        { ...deferred, productCount: Math.max(8, deferred.productCount) as 8 | 16 | 24 },
-        "preview-draft",
-        "",
-        "live",
-      ),
-    [deferred],
+  const previewCount = Math.max(8, deferred.productCount) as 8 | 16 | 24;
+  const api = apiEnabled();
+  // API mode: the products come from the server's seed (empty until it arrives); offline mode builds them here
+  const seeded = useCatalogSeed(
+    deferred.identity.businessType,
+    deferred.identity.language,
+    deferred.design.seed,
+    previewCount,
+    [
+      deferred.design.palette.text,
+      deferred.design.palette.primary,
+      deferred.design.palette.surfaceAlt,
+    ],
   );
+  useEffect(() => {
+    if (!api) void loadRealCatalog().then(() => setCatalogReady(true));
+  }, [api]);
+  const [catalogReady, setCatalogReady] = useState(api);
+  const previewStore = useMemo(() => {
+    // `catalogReady` rebuilds the preview once the offline catalog has loaded
+    void catalogReady;
+    return buildStore(
+      { ...deferred, productCount: previewCount },
+      "preview-draft",
+      "",
+      "live",
+      api ? (seeded ?? { categories: [], products: [] }) : undefined,
+    );
+  }, [deferred, previewCount, api, seeded, catalogReady]);
 
   const validate = (index: number) => {
     const e: Record<string, string> = {};
@@ -440,7 +462,8 @@ function WizardInner({
       } catch (err) {
         setCreating(false);
         // a network failure keeps the key so a retry is the same operation; anything else is a new attempt
-        if (!(err instanceof ApiError) || err.status !== 0) idempotencyKey.current = newIdempotencyKey();
+        if (!(err instanceof ApiError) || err.status !== 0)
+          idempotencyKey.current = newIdempotencyKey();
         const fields = fieldErrors(err);
         if (err instanceof ApiError && err.code.startsWith("DOMAIN_")) {
           setVerified(false);
@@ -455,7 +478,15 @@ function WizardInner({
       }
     }
     const hash = await hashPassword(data.admin.password);
-    const built = buildStore(data, id, hash, "provisioning");
+    if (!apiEnabled()) await loadRealCatalog();
+    // API mode: the server creates the products; this local copy only needs the shell
+    const built = buildStore(
+      data,
+      id,
+      hash,
+      "provisioning",
+      apiEnabled() ? { categories: [], products: [] } : undefined,
+    );
     // API mode: a generated password lives on the server (shown once on the success screen), never in this cache
     const store =
       apiEnabled() && pwMode === "generate"
@@ -592,6 +623,7 @@ function WizardInner({
                 <Save size={14} />
                 <span className="wz-lbl">Save draft</span>
               </button>
+              {apiEnabled() ? <DraftHistory /> : null}
               <button
                 type="button"
                 className="button button-ghost button-sm"
@@ -839,7 +871,11 @@ function Review({
         {apiEnabled() ? (
           <Block title="Uniqueness" step={5} goTo={goTo}>
             <strong>
-              {serverScore.data ? `${serverScore.data.score} / 100` : serverScore.isError ? "Unavailable" : "Scoring…"}
+              {serverScore.data
+                ? `${serverScore.data.score} / 100`
+                : serverScore.isError
+                  ? "Unavailable"
+                  : "Scoring…"}
             </strong>
             <span className="muted" style={{ fontSize: 13 }}>
               {serverScore.data?.warnings[0] ?? "Checked by the server against your other stores."}

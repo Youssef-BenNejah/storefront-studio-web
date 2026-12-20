@@ -17,6 +17,7 @@ import {
 import type { SectionId } from "@/types/store";
 import { heroUrl, useSf } from "./ctx";
 import { ProductGrid } from "./cards";
+import { useHome } from "@/api/storeExtras";
 import { Hero } from "./heroes";
 import { Announcement } from "./headers";
 import { faqs, navLabels, story, testimonials, usps } from "./content";
@@ -79,7 +80,7 @@ function Categories({ variant }: { variant: number }) {
                 className="sf-cat-mosaic"
                 onClick={() => go(`collections/${c.slug}`)}
               >
-                <img src={img(i)} alt="" />
+                <img loading="lazy" decoding="async" src={img(i)} alt="" />
                 <span>{c.name}</span>
               </button>
             ))}
@@ -93,7 +94,7 @@ function Categories({ variant }: { variant: number }) {
                 className="sf-cat-tall"
                 onClick={() => go(`collections/${c.slug}`)}
               >
-                <img src={img(i)} alt="" />
+                <img loading="lazy" decoding="async" src={img(i)} alt="" />
                 <span>{c.name}</span>
               </button>
             ))}
@@ -108,7 +109,7 @@ function Categories({ variant }: { variant: number }) {
                 onClick={() => go(`collections/${c.slug}`)}
               >
                 <span className="ring">
-                  <img src={img(i)} alt="" />
+                  <img loading="lazy" decoding="async" src={img(i)} alt="" />
                 </span>
                 {c.name}
               </button>
@@ -121,7 +122,8 @@ function Categories({ variant }: { variant: number }) {
 }
 
 function Featured({ variant }: { variant: number }) {
-  const { store, t, go, products } = useSf();
+  const { store, t, go, products, live } = useSf();
+  const home = useHome(store.id, live);
   const layout =
     variant === 2
       ? "masonry"
@@ -130,7 +132,12 @@ function Featured({ variant }: { variant: number }) {
         : variant === 4
           ? "carousel"
           : store.design.layout.grid;
-  const list = products.slice(0, layout === "featured" ? 7 : 8);
+  const max = layout === "featured" ? 7 : 8;
+  // T-04: the server picks the featured products; the first catalogue rows are the fallback
+  const picked = (home.data?.featured ?? [])
+    .map((h) => products.find((p) => p.id === h.id))
+    .filter((p): p is (typeof products)[number] => Boolean(p));
+  const list = (picked.length ? picked : products).slice(0, max);
   return (
     <section className="sf-section" id="products">
       <div className="sf-wrap">
@@ -190,7 +197,7 @@ function Promo({ variant }: { variant: number }) {
             </button>
           </div>
           <div>
-            <img src={heroUrl(store, 6, 1)} alt="" />
+            <img loading="lazy" decoding="async" src={heroUrl(store, 6, 1)} alt="" />
             <span className="sf-eyebrow" style={{ color: "inherit" }}>
               {t.sale}
             </span>

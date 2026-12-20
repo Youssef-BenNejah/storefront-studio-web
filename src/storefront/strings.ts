@@ -188,7 +188,11 @@ const extra = {
     "Merci ! Votre avis apparaîtra après validation par la boutique.",
     "شكراً! سيظهر تقييمك بعد موافقة المتجر.",
   ],
-  noReviews: ["No reviews yet. Be the first.", "Pas encore d’avis. Soyez le premier.", "لا توجد تقييمات بعد. كن الأول."],
+  noReviews: [
+    "No reviews yet. Be the first.",
+    "Pas encore d’avis. Soyez le premier.",
+    "لا توجد تقييمات بعد. كن الأول.",
+  ],
   notifyMe: ["Notify me when back", "Me prévenir du retour", "أعلمني عند التوفر"],
   notifySent: [
     "We’ll e-mail you when it’s back.",
@@ -243,6 +247,7 @@ const extra = {
   addressLine: ["Address", "Adresse", "العنوان"],
   postalCode: ["Postal code", "Code postal", "الرمز البريدي"],
   makeDefault: ["Make default", "Par défaut", "اجعله افتراضياً"],
+  editAddress: ["Edit", "Modifier", "تعديل"],
   defaultTag: ["Default", "Par défaut", "افتراضي"],
   changePassword: ["Change password", "Changer le mot de passe", "تغيير كلمة المرور"],
   share: ["Share", "Partager", "مشاركة"],

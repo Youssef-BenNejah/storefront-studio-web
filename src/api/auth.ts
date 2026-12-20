@@ -66,7 +66,11 @@ export const authApi = {
   newRecoveryCodes: (proof: { code?: string; recoveryCode?: string }) =>
     request<{ recoveryCodes: string[] }>("/auth/2fa/recovery-codes", { body: proof }),
 
-  register(input: { email: string; password: string; fullName?: string | undefined }): Promise<ApiUser> {
+  register(input: {
+    email: string;
+    password: string;
+    fullName?: string | undefined;
+  }): Promise<ApiUser> {
     return request<ApiUser>("/auth/register", { ...noRefresh, body: input });
   },
 

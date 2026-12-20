@@ -1,8 +1,10 @@
+import { platformApi } from "@/api/platformExtras";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Search, X } from "lucide-react";
 import type { Store } from "@/types/store";
 import { designTokens } from "@/lib/design/tokens";
 import { SfProvider, artFallbacks, artUrl, useSf } from "./ctx";
+import { Img } from "./Img";
 import { Announcement, Header, Rail, useNavItems } from "./headers";
 import { Footer, HomePage } from "./sections";
 import { NewsletterLanding, ResetPassword, ShareRedirect } from "./Engagement";
@@ -21,6 +23,7 @@ import {
   parse,
 } from "./pages";
 import { Price } from "./cards";
+import { useServerSearch } from "@/api/storeExtras";
 import "./storefront.css";
 
 function Routes() {
@@ -32,7 +35,7 @@ function Routes() {
   if (first === "products" && second) return <ProductPage slug={second} />;
   if (first === "cart") return <CartPage />;
   if (first === "checkout") return <CheckoutPage />;
-  if (first === "order" && second) return <OrderPage id={second} />;
+  if (first === "order" && second) return <OrderPage id={second} query={q.toString()} />;
   if (first === "account" && second === "reset" && live) return <ResetPassword query={q} />;
   if (first === "s" && second && live) return <ShareRedirect code={second} />;
   if (first === "newsletter" && live) return <NewsletterLanding action={second} query={q} />;
@@ -44,12 +47,22 @@ function Routes() {
 }
 
 function SearchOverlay() {
-  const { t, products, go, setSearchOpen, store } = useSf();
+  const { t, products, go, setSearchOpen, store, live } = useSf();
   const [value, setValue] = useState("");
-  const hits =
+  const [debounced, setDebounced] = useState("");
+  useEffect(() => {
+    const h = window.setTimeout(() => setDebounced(value), 250);
+    return () => window.clearTimeout(h);
+  }, [value]);
+  const server = useServerSearch(store.id, debounced, Boolean(live));
+  const local =
     value.trim().length > 0
       ? products.filter((p) => p.title.toLowerCase().includes(value.toLowerCase())).slice(0, 6)
       : [];
+  const fromServer = (server.data?.products ?? [])
+    .map((h) => products.find((p) => p.id === h.id))
+    .filter((p): p is (typeof products)[number] => Boolean(p));
+  const hits = live && debounced === value && server.data ? fromServer : local;
   return (
     <div
       className="sf-overlay"
@@ -98,7 +111,7 @@ function SearchOverlay() {
             >
               {hits.map((p) => (
                 <button key={p.id} type="button" onClick={() => go(`products/${p.slug}`)}>
-                  <img src={artUrl(p.images[0]!, store.design, 96)} alt="" />
+                  <Img art={p.images[0]!} size={96} sizes="48px" />
                   <span>{p.title}</span>
                   <Price product={p} />
                 </button>
@@ -186,7 +199,12 @@ function QuickView() {
           style={{ gridTemplateColumns: "1fr 1fr", display: "grid", gap: 28 }}
         >
           <div className="sf-img">
-            <img src={artUrl(p.images[0]!, store.design, 520)} alt={p.title} />
+            <Img
+              art={p.images[0]!}
+              size={520}
+              sizes="(min-width: 640px) 40vw, 90vw"
+              alt={p.title}
+            />
           </div>
           <div style={{ display: "grid", gap: 14, alignContent: "start" }}>
             <h2 className="sf-h" style={{ fontSize: "1.8em" }}>
@@ -298,8 +316,19 @@ function Shell({
   manageHead: boolean;
   cookie: boolean;
 }) {
-  const { store, dark, rtl, cartOpen, searchOpen, menuOpen, quickView, registerScroller, path, t } =
-    useSf();
+  const {
+    store,
+    dark,
+    rtl,
+    cartOpen,
+    searchOpen,
+    menuOpen,
+    quickView,
+    registerScroller,
+    path,
+    t,
+    live,
+  } = useSf();
   const [pill, setPill] = useState(true);
   const d = store.design;
   const style = useMemo(() => designTokens(d, dark) as CSSProperties, [d, dark]);
@@ -338,6 +367,21 @@ function Shell({
     }
     if (store.identity.logoDataUrl) icon.href = store.identity.logoDataUrl;
   }, [manageHead, titles, store.identity.logoDataUrl]);
+  // T-06: an installable-app manifest made by the server from this store's identity and palette
+  useEffect(() => {
+    if (!live) return;
+    let link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+    const created = !link;
+    if (!link) {
+      link = document.createElement("link");
+      link.rel = "manifest";
+      document.head.appendChild(link);
+    }
+    link.href = platformApi.manifestUrl(store.id);
+    return () => {
+      if (created) link?.remove();
+    };
+  }, [live, store.id]);
   const font = `"${d.typography.bodyFont} Variable", "${d.typography.bodyFont}", system-ui, sans-serif`;
   return (
     <div

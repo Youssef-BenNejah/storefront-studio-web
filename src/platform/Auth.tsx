@@ -59,7 +59,9 @@ export default function Auth() {
         return;
       }
       if (challenge) {
-        const proof = useRecovery ? { recoveryCode: code.trim() } : { code: code.replace(/\s/g, "") };
+        const proof = useRecovery
+          ? { recoveryCode: code.trim() }
+          : { code: code.replace(/\s/g, "") };
         await signInWithTwoFactor(challenge, proof);
       } else if (mode === "signin") await signIn(email, password);
       else await signUp(email, password, name);
@@ -81,7 +83,11 @@ export default function Auth() {
 
   const title = challenge
     ? "Two-factor authentication"
-    : mode === "signin" ? "Welcome back" : mode === "signup" ? "Create your account" : "Reset your password";
+    : mode === "signin"
+      ? "Welcome back"
+      : mode === "signup"
+        ? "Create your account"
+        : "Reset your password";
   const lead = challenge
     ? useRecovery
       ? "Enter one of your recovery codes. Each works once."
@@ -151,44 +157,44 @@ export default function Auth() {
             </label>
           ) : null}
           {challenge ? null : (
-          <label className="ui-field">
-            <span>Email</span>
-            <input
-              className="ui-input"
-              type="email"
-              autoComplete="username"
-              required
-              value={email}
-              aria-invalid={fields["email"] ? true : undefined}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-            {fields["email"] ? <small className="au-err">{fields["email"]}</small> : null}
-          </label>
-          )}
-          {mode === "forgot" || challenge ? null : (
-          <label className="ui-field">
-            <span>Password</span>
-            <span className="au-pw">
+            <label className="ui-field">
+              <span>Email</span>
               <input
                 className="ui-input"
-                type={show ? "text" : "password"}
-                autoComplete={mode === "signin" ? "current-password" : "new-password"}
+                type="email"
+                autoComplete="username"
                 required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                value={email}
+                aria-invalid={fields["email"] ? true : undefined}
+                onChange={(e) => setEmail(e.target.value)}
               />
-              <button
-                type="button"
-                className="au-eye"
-                aria-label={show ? "Hide password" : "Show password"}
-                onClick={() => setShow((v) => !v)}
-              >
-                {show ? <EyeOff size={16} /> : <Eye size={16} />}
-              </button>
-            </span>
-            {fields["password"] ? <small className="au-err">{fields["password"]}</small> : null}
-            {mode === "signup" ? <small className="muted">{PASSWORD_HINT}</small> : null}
-          </label>
+              {fields["email"] ? <small className="au-err">{fields["email"]}</small> : null}
+            </label>
+          )}
+          {mode === "forgot" || challenge ? null : (
+            <label className="ui-field">
+              <span>Password</span>
+              <span className="au-pw">
+                <input
+                  className="ui-input"
+                  type={show ? "text" : "password"}
+                  autoComplete={mode === "signin" ? "current-password" : "new-password"}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="au-eye"
+                  aria-label={show ? "Hide password" : "Show password"}
+                  onClick={() => setShow((v) => !v)}
+                >
+                  {show ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </span>
+              {fields["password"] ? <small className="au-err">{fields["password"]}</small> : null}
+              {mode === "signup" ? <small className="muted">{PASSWORD_HINT}</small> : null}
+            </label>
           )}
           {challenge ? (
             <>
@@ -238,10 +244,10 @@ export default function Auth() {
               : challenge
                 ? "Verify"
                 : mode === "signin"
-                ? "Sign in"
-                : mode === "signup"
-                  ? "Create account"
-                  : "Send reset link"}
+                  ? "Sign in"
+                  : mode === "signup"
+                    ? "Create account"
+                    : "Send reset link"}
           </button>
           {mode === "forgot" ? (
             <button type="button" className="au-link" onClick={() => switchMode("signin")}>

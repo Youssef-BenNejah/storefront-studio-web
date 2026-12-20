@@ -1,13 +1,29 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getAccessToken, needsCookie, setAccessToken } from "./client";
-import { cartApi, shopperApi, shopperSignedIn, shopperToken, shopperMessage, track, trackingRefused } from "./shopper";
+import {
+  cartApi,
+  shopperApi,
+  shopperSignedIn,
+  shopperToken,
+  shopperMessage,
+  track,
+  trackingRefused,
+} from "./shopper";
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": status >= 400 ? "application/problem+json" : "application/json", ...headers },
+    headers: {
+      "Content-Type": status >= 400 ? "application/problem+json" : "application/json",
+      ...headers,
+    },
   });
-const envelope = <T>(data: T) => ({ success: true, message: "OK", data, timestamp: "2026-12-18T10:00:00Z" });
+const envelope = <T>(data: T) => ({
+  success: true,
+  message: "OK",
+  data,
+  timestamp: "2026-12-18T10:00:00Z",
+});
 
 let calls: { url: string; init: RequestInit }[];
 function mockFetch(handler: (url: string, init: RequestInit) => Response) {
@@ -20,9 +36,18 @@ function mockFetch(handler: (url: string, init: RequestInit) => Response) {
     }),
   );
 }
-const auth = (c?: { init: RequestInit }) => (c?.init.headers as Record<string, string> | undefined)?.["Authorization"];
+const auth = (c?: { init: RequestInit }) =>
+  (c?.init.headers as Record<string, string> | undefined)?.["Authorization"];
 
-const me = { id: "u1", email: "a@example.test", name: "A", phone: null, marketingOptIn: false, emailVerified: true, createdAt: "2026-01-01T00:00:00Z" };
+const me = {
+  id: "u1",
+  email: "a@example.test",
+  name: "A",
+  phone: null,
+  marketingOptIn: false,
+  emailVerified: true,
+  createdAt: "2026-01-01T00:00:00Z",
+};
 
 beforeEach(() => {
   vi.stubEnv("VITE_API_BASE_URL", "http://api.test");
@@ -93,7 +118,9 @@ describe("messages", () => {
     const err = await shopperApi.forgot("s1", "a@example.test").catch((e) => e);
     expect(shopperMessage(err, t)).toBe("slow down");
     mockFetch(() => json(401, { status: 401, code: "UNAUTHORIZED", detail: "internal text" }));
-    const err2 = await shopperApi.login("s1", { email: "a@example.test", password: "x" }).catch((e) => e);
+    const err2 = await shopperApi
+      .login("s1", { email: "a@example.test", password: "x" })
+      .catch((e) => e);
     expect(shopperMessage(err2, t)).toBe("bad login");
   });
 });
@@ -124,7 +151,10 @@ describe("server cart", () => {
     mockFetch((url) =>
       url.endsWith("/cart")
         ? json(201, envelope({ cartId: "c1", token: "tok-1" }), { "X-Cart-Token": "tok-1" })
-        : json(200, envelope({ lines: [{ id: "l1", productId: "p1", quantity: 2, selections: {} }] })),
+        : json(
+            200,
+            envelope({ lines: [{ id: "l1", productId: "p1", quantity: 2, selections: {} }] }),
+          ),
     );
     const lines = await cartApi.save("shop-x", [{ productId: "p1", quantity: 2, selections: {} }]);
     expect(lines).toEqual([{ productId: "p1", quantity: 2, selections: {} }]);

@@ -1,3 +1,4 @@
+import { loadRealCatalog } from "@/lib/data/catalogs";
 import { hashPassword } from "@/lib/auth/password";
 import { buildStore, createDefaultDraft, logoForName } from "@/lib/data/defaults";
 import { surprise } from "@/lib/random/surprise";
@@ -25,6 +26,7 @@ export const DEMOS: { type: BusinessType; seed: number; name: string; domain: st
 /** Seeds demo stores once per browser so a fresh visitor can open a storefront and admin right away. */
 export async function seedDemoStores() {
   if (typeof window === "undefined" || window.localStorage.getItem(FLAG)) return;
+  await loadRealCatalog();
   const hash = await hashPassword(DEMO_PASSWORD);
   for (const d of DEMOS) {
     const draft = createDefaultDraft(d.type, "en");

@@ -18,9 +18,17 @@ type Handler = (url: string, init: RequestInit) => Response | Promise<Response>;
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": status >= 400 ? "application/problem+json" : "application/json", ...headers },
+    headers: {
+      "Content-Type": status >= 400 ? "application/problem+json" : "application/json",
+      ...headers,
+    },
   });
-const envelope = <T>(data: T) => ({ success: true, message: "OK", data, timestamp: "2026-12-18T10:00:00Z" });
+const envelope = <T>(data: T) => ({
+  success: true,
+  message: "OK",
+  data,
+  timestamp: "2026-12-18T10:00:00Z",
+});
 
 let calls: { url: string; init: RequestInit }[];
 function mockFetch(handler: Handler) {
@@ -140,7 +148,9 @@ describe("error mapping", () => {
       }),
     );
 
-    const err = await request("/auth/register", { body: {}, refresh: false }).catch((e: unknown) => e);
+    const err = await request("/auth/register", { body: {}, refresh: false }).catch(
+      (e: unknown) => e,
+    );
 
     expect(err).toBeInstanceOf(ApiError);
     const api = err as ApiError;
@@ -153,8 +163,16 @@ describe("error mapping", () => {
   });
 
   it("reads Retry-After on 423 and 429", async () => {
-    mockFetch(() => json(423, { status: 423, code: "ACCOUNT_LOCKED", detail: "locked" }, { "Retry-After": "120" }));
-    const err = (await request("/auth/login", { body: {}, refresh: false }).catch((e: unknown) => e)) as ApiError;
+    mockFetch(() =>
+      json(
+        423,
+        { status: 423, code: "ACCOUNT_LOCKED", detail: "locked" },
+        { "Retry-After": "120" },
+      ),
+    );
+    const err = (await request("/auth/login", { body: {}, refresh: false }).catch(
+      (e: unknown) => e,
+    )) as ApiError;
     expect(err.retryAfter).toBe(120);
     expect(describeError(err)).toContain("2 minutes");
   });
@@ -188,10 +206,14 @@ describe("error mapping", () => {
     expect(describeError(make("EMAIL_TAKEN"))).toBe("An account with this email already exists.");
     expect(describeError(make("TOKEN_EXPIRED"))).toMatch(/expired/);
     expect(describeError(make("TOKEN_INVALID"))).toMatch(/invalid or was already used/);
-    expect(describeError(make("RATE_LIMITED", { retryAfter: 30 }))).toBe("Too many attempts. Try again in 30 seconds.");
-    expect(describeError(make("VALIDATION_FAILED", { errors: [{ field: "x", message: "First problem" }] }))).toBe(
-      "First problem",
+    expect(describeError(make("RATE_LIMITED", { retryAfter: 30 }))).toBe(
+      "Too many attempts. Try again in 30 seconds.",
     );
+    expect(
+      describeError(
+        make("VALIDATION_FAILED", { errors: [{ field: "x", message: "First problem" }] }),
+      ),
+    ).toBe("First problem");
     expect(describeError(make("SOMETHING_NEW"))).toBe("SERVER WORDING");
     expect(describeError(new Error("plain"))).toBe("plain");
   });
@@ -202,15 +224,24 @@ describe("silent refresh on 401", () => {
     setAccessToken("stale");
     mockFetch((url, init) => {
       if (url.endsWith("/auth/refresh"))
-        return json(200, envelope({ accessToken: "fresh", user: { id: "u1", email: "a@b.co", role: "USER" } }));
+        return json(
+          200,
+          envelope({ accessToken: "fresh", user: { id: "u1", email: "a@b.co", role: "USER" } }),
+        );
       const auth = (init.headers as Record<string, string>)["Authorization"];
-      return auth === "Bearer fresh" ? json(200, envelope({ id: "u1" })) : json(401, { status: 401, code: "UNAUTHENTICATED", detail: "x" });
+      return auth === "Bearer fresh"
+        ? json(200, envelope({ id: "u1" }))
+        : json(401, { status: 401, code: "UNAUTHENTICATED", detail: "x" });
     });
 
     const data = await request<{ id: string }>("/auth/me");
 
     expect(data).toEqual({ id: "u1" });
-    expect(calls.map((c) => c.url.replace("http://api.test/api/v1", ""))).toEqual(["/auth/me", "/auth/refresh", "/auth/me"]);
+    expect(calls.map((c) => c.url.replace("http://api.test/api/v1", ""))).toEqual([
+      "/auth/me",
+      "/auth/refresh",
+      "/auth/me",
+    ]);
     expect(calls[1]?.init.method).toBe("POST");
     expect(calls[1]?.init.credentials).toBe("include");
     expect(getAccessToken()).toBe("fresh");
@@ -223,10 +254,15 @@ describe("silent refresh on 401", () => {
       if (url.endsWith("/auth/refresh")) {
         refreshes += 1;
         await new Promise((r) => setTimeout(r, 20));
-        return json(200, envelope({ accessToken: "fresh", user: { id: "u1", email: "a@b.co", role: "USER" } }));
+        return json(
+          200,
+          envelope({ accessToken: "fresh", user: { id: "u1", email: "a@b.co", role: "USER" } }),
+        );
       }
       const auth = (init.headers as Record<string, string>)["Authorization"];
-      return auth === "Bearer fresh" ? json(200, envelope("ok")) : json(401, { status: 401, code: "UNAUTHENTICATED", detail: "x" });
+      return auth === "Bearer fresh"
+        ? json(200, envelope("ok"))
+        : json(401, { status: 401, code: "UNAUTHENTICATED", detail: "x" });
     });
 
     const results = await Promise.all([request("/a"), request("/b"), request("/c"), request("/d")]);
@@ -273,7 +309,10 @@ describe("silent refresh on 401", () => {
   it("retries only once: a second 401 after a good refresh is returned as an error", async () => {
     mockFetch((url) =>
       url.endsWith("/auth/refresh")
-        ? json(200, envelope({ accessToken: "fresh", user: { id: "u1", email: "a@b.co", role: "USER" } }))
+        ? json(
+            200,
+            envelope({ accessToken: "fresh", user: { id: "u1", email: "a@b.co", role: "USER" } }),
+          )
         : json(401, { status: 401, code: "UNAUTHENTICATED", detail: "still no" }),
     );
 
@@ -285,9 +324,13 @@ describe("silent refresh on 401", () => {
   });
 
   it("does not refresh for calls that opt out (login with a wrong password)", async () => {
-    mockFetch(() => json(401, { status: 401, code: "BAD_CREDENTIALS", detail: "Invalid credentials" }));
+    mockFetch(() =>
+      json(401, { status: 401, code: "BAD_CREDENTIALS", detail: "Invalid credentials" }),
+    );
 
-    const err = (await request("/auth/login", { body: {}, refresh: false, auth: false }).catch((e: unknown) => e)) as ApiError;
+    const err = (await request("/auth/login", { body: {}, refresh: false, auth: false }).catch(
+      (e: unknown) => e,
+    )) as ApiError;
 
     expect(err.code).toBe("BAD_CREDENTIALS");
     expect(calls).toHaveLength(1);
@@ -296,14 +339,22 @@ describe("silent refresh on 401", () => {
   it("keeps the same Idempotency-Key across the retry", async () => {
     setAccessToken("stale");
     mockFetch((url, init) => {
-      if (url.endsWith("/auth/refresh")) return json(200, envelope({ accessToken: "fresh", user: { id: "u1", email: "a@b.co", role: "USER" } }));
+      if (url.endsWith("/auth/refresh"))
+        return json(
+          200,
+          envelope({ accessToken: "fresh", user: { id: "u1", email: "a@b.co", role: "USER" } }),
+        );
       const auth = (init.headers as Record<string, string>)["Authorization"];
-      return auth === "Bearer fresh" ? json(200, envelope({ id: "s1" })) : json(401, { status: 401, code: "UNAUTHENTICATED", detail: "x" });
+      return auth === "Bearer fresh"
+        ? json(200, envelope({ id: "s1" }))
+        : json(401, { status: 401, code: "UNAUTHENTICATED", detail: "x" });
     });
 
     await request("/stores", { body: { name: "x" }, idempotencyKey: true });
 
-    const keys = calls.filter((c) => c.url.endsWith("/stores")).map((c) => header(c, "Idempotency-Key"));
+    const keys = calls
+      .filter((c) => c.url.endsWith("/stores"))
+      .map((c) => header(c, "Idempotency-Key"));
     expect(keys).toHaveLength(2);
     expect(keys[0]).toBeTruthy();
     expect(keys[0]).toBe(keys[1]);

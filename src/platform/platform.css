@@ -855,19 +855,108 @@ body {
 }
 
 /* Auth page */
-.au { min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; background: radial-gradient(1100px 600px at 80% -10%, rgb(201 232 120 / 0.22), transparent 60%), var(--paper-deep, #efeee6); }
-.au-card { width: min(440px, 100%); display: grid; gap: 20px; padding: clamp(20px, 5vw, 32px); background: var(--paper, #fff); border: 1px solid rgb(0 0 0 / 0.1); border-radius: 20px; box-shadow: 0 30px 80px rgb(20 24 20 / 0.12); }
-.au-title { font-family: "Fraunces Variable", serif; font-size: clamp(26px, 6vw, 34px); letter-spacing: -0.03em; margin: 0; }
-.au-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: rgb(0 0 0 / 0.05); border-radius: 12px; }
-.au-tabs button { padding: 9px 12px; border: 0; border-radius: 9px; background: transparent; font-weight: 600; cursor: pointer; }
-.au-tabs button[aria-selected="true"] { background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.12); }
-.au-form { display: grid; gap: 14px; }
-.au-pw { position: relative; display: block; }
-.au-pw .ui-input { width: 100%; padding-inline-end: 44px; }
-.au-eye { position: absolute; inset-block: 0; inset-inline-end: 6px; width: 36px; border: 0; background: none; cursor: pointer; display: grid; place-items: center; }
-.au-err { margin: 0; color: #b83a3a; font-size: 14px; }
-.au-demo { display: grid; gap: 8px; padding: 12px 14px; border: 1px dashed rgb(0 0 0 / 0.25); border-radius: 12px; font-size: 13px; overflow-wrap: anywhere; }
-.au-ok { margin: 0; color: #2f6b3a; font-size: 14px; }
-.au-link { justify-self: start; padding: 0; border: 0; background: none; color: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.au-field-ok { color: #2f6b3a; }
-.au-status { display: grid; gap: 14px; }
+.au {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  background:
+    radial-gradient(1100px 600px at 80% -10%, rgb(201 232 120 / 0.22), transparent 60%),
+    var(--paper-deep, #efeee6);
+}
+.au-card {
+  width: min(440px, 100%);
+  display: grid;
+  gap: 20px;
+  padding: clamp(20px, 5vw, 32px);
+  background: var(--paper, #fff);
+  border: 1px solid rgb(0 0 0 / 0.1);
+  border-radius: 20px;
+  box-shadow: 0 30px 80px rgb(20 24 20 / 0.12);
+}
+.au-title {
+  font-family: "Fraunces Variable", serif;
+  font-size: clamp(26px, 6vw, 34px);
+  letter-spacing: -0.03em;
+  margin: 0;
+}
+.au-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  background: rgb(0 0 0 / 0.05);
+  border-radius: 12px;
+}
+.au-tabs button {
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  font-weight: 600;
+  cursor: pointer;
+}
+.au-tabs button[aria-selected="true"] {
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.12);
+}
+.au-form {
+  display: grid;
+  gap: 14px;
+}
+.au-pw {
+  position: relative;
+  display: block;
+}
+.au-pw .ui-input {
+  width: 100%;
+  padding-inline-end: 44px;
+}
+.au-eye {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 6px;
+  width: 36px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.au-err {
+  margin: 0;
+  color: #b83a3a;
+  font-size: 14px;
+}
+.au-demo {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px dashed rgb(0 0 0 / 0.25);
+  border-radius: 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.au-ok {
+  margin: 0;
+  color: #2f6b3a;
+  font-size: 14px;
+}
+.au-link {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.au-field-ok {
+  color: #2f6b3a;
+}
+.au-status {
+  display: grid;
+  gap: 14px;
+}

@@ -23,6 +23,7 @@ import {
   useCustomerOrders,
 } from "@/api/catalog";
 import { toEpochMs } from "@/api/client";
+import { CustomerFormModal, CustomerTools, DiscountUsage } from "./Extras";
 import {
   Confirm,
   Drawer,
@@ -135,7 +136,11 @@ function useLocalCategories({ store, storeId }: PageProps): CategoriesSource {
 
 function useApiCategorySource({ store, storeId }: PageProps): CategoriesSource {
   const q = useApiCategories(storeId);
-  const palette = [store.design.palette.primary, store.design.palette.accent, store.design.palette.surfaceAlt];
+  const palette = [
+    store.design.palette.primary,
+    store.design.palette.accent,
+    store.design.palette.surfaceAlt,
+  ];
   const fallback = fallbackArt(store.identity.businessType, palette);
   const cats = useMemo(
     () => (q.data ?? []).map((c) => categoryFromApi(c, fallback)),
@@ -359,7 +364,12 @@ function CatForm({
         <button type="button" className="ad-btn" onClick={onClose}>
           Cancel
         </button>
-        <button type="button" className="ad-btn primary" disabled={saving} onClick={() => void submit()}>
+        <button
+          type="button"
+          className="ad-btn primary"
+          disabled={saving}
+          onClick={() => void submit()}
+        >
           {saving ? "Saving…" : "Save"}
         </button>
       </div>
@@ -504,7 +514,10 @@ function useApiCustomers({ store, storeId }: PageProps, q: string, sub: string):
       : null,
     ordersLinked: false,
     exportCsv: async () =>
-      downloadBlob(await catalogApi.customers.export(storeId, term), `${store.domain.name}-customers.csv`),
+      downloadBlob(
+        await catalogApi.customers.export(storeId, term),
+        `${store.domain.name}-customers.csv`,
+      ),
   };
 }
 
@@ -515,6 +528,7 @@ export function Customers(props: PageProps & { sub: string }) {
   const [q, setQ] = useState("");
   const src = useCustomersSource(props, q, sub);
   const [busy, setBusy] = useState(false);
+  const [newCust, setNewCust] = useState(false);
   if (!src.ready)
     return (
       <div className="ad-page">
@@ -529,21 +543,29 @@ export function Customers(props: PageProps & { sub: string }) {
         title="Customers"
         sub={`${src.total} customers`}
         actions={
-          <button
-            type="button"
-            className="ad-btn"
-            disabled={busy}
-            onClick={() => {
-              setBusy(true);
-              src
-                .exportCsv()
-                .catch((err) => toast.error(describeError(err)))
-                .finally(() => setBusy(false));
-            }}
-          >
-            <Download size={15} />
-            Export CSV
-          </button>
+          <>
+            {apiEnabled() ? (
+              <button type="button" className="ad-btn primary" onClick={() => setNewCust(true)}>
+                <Plus size={15} />
+                New customer
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="ad-btn"
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                src
+                  .exportCsv()
+                  .catch((err) => toast.error(describeError(err)))
+                  .finally(() => setBusy(false));
+              }}
+            >
+              <Download size={15} />
+              Export CSV
+            </button>
+          </>
         }
       />
       <div className="ad-card" style={{ display: "grid", gap: 14 }}>
@@ -625,8 +647,18 @@ export function Customers(props: PageProps & { sub: string }) {
           </div>
         ) : null}
       </div>
+      {newCust ? (
+        <CustomerFormModal storeId={props.storeId} onClose={() => setNewCust(false)} />
+      ) : null}
       {sub && active ? (
         <Drawer title={active.row.name} onClose={() => go("customers")}>
+          {apiEnabled() ? (
+            <CustomerTools
+              storeId={props.storeId}
+              customer={active.row}
+              onErased={() => go("customers")}
+            />
+          ) : null}
           <div className="ad-card" style={{ fontSize: 13, display: "grid", gap: 4 }}>
             <span>{active.row.email}</span>
             <span>{active.row.phone}</span>
@@ -738,6 +770,7 @@ export function Discounts(props: PageProps) {
   const { store } = props;
   const src = useDiscountsSource(props);
   const [edit, setEdit] = useState<Discount | "new" | null>(null);
+  const [usage, setUsage] = useState<Discount | null>(null);
   const [busy, setBusy] = useState(false);
   const run = async (job: () => Promise<void>, ok?: string) => {
     setBusy(true);
@@ -813,6 +846,11 @@ export function Discounts(props: PageProps) {
                     />
                   </td>
                   <td style={{ textAlign: "end" }}>
+                    {apiEnabled() ? (
+                      <button type="button" className="ad-btn sm" onClick={() => setUsage(d)}>
+                        Usage
+                      </button>
+                    ) : null}
                     <button type="button" className="ad-btn sm" onClick={() => setEdit(d)}>
                       Edit
                     </button>
@@ -835,6 +873,11 @@ export function Discounts(props: PageProps) {
           ) : null}
         </div>
       </div>
+      {usage ? (
+        <Drawer title={`Code ${usage.code}`} onClose={() => setUsage(null)}>
+          <DiscountUsage storeId={props.storeId} discountId={usage.id} store={store} />
+        </Drawer>
+      ) : null}
       {edit ? (
         <DiscountForm
           d={edit === "new" ? null : edit}
@@ -963,7 +1006,12 @@ function DiscountForm({
         <button type="button" className="ad-btn" onClick={onClose}>
           Cancel
         </button>
-        <button type="button" className="ad-btn primary" disabled={saving} onClick={() => void submit()}>
+        <button
+          type="button"
+          className="ad-btn primary"
+          disabled={saving}
+          onClick={() => void submit()}
+        >
           {saving ? "Saving…" : "Save discount"}
         </button>
       </div>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Download, Search } from "lucide-react";
+import { Download, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import type { Order, OrderStatus } from "@/types/store";
 import { useStudioStore } from "@/store/useStudioStore";
@@ -15,6 +15,8 @@ import {
   type OrderQuery,
 } from "@/api/storefront";
 import { artUrl } from "@/storefront/ctx";
+import { extrasApi, useExtrasMutation } from "@/api/extras";
+import { ManualOrderModal } from "./Extras";
 import {
   Drawer,
   Empty,
@@ -333,6 +335,8 @@ export function OrderDrawer({
   onNote,
   onInvoice,
   onRefund,
+  onResend,
+  onDelete,
   busy = false,
 }: {
   order: Order;
@@ -343,6 +347,8 @@ export function OrderDrawer({
   onNote: (value: string) => void;
   onInvoice?: () => void;
   onRefund?: () => void;
+  onResend?: () => void;
+  onDelete?: () => void;
   busy?: boolean;
 }) {
   const [note, setNote] = useState(o.internalNote);
@@ -357,6 +363,16 @@ export function OrderDrawer({
           <button type="button" className="ad-btn" onClick={onInvoice ?? (() => window.print())}>
             {onInvoice ? "Download invoice" : "Print invoice"}
           </button>
+          {onResend ? (
+            <button type="button" className="ad-btn" disabled={busy} onClick={onResend}>
+              Resend confirmation
+            </button>
+          ) : null}
+          {onDelete && o.status === "cancelled" ? (
+            <button type="button" className="ad-btn danger" disabled={busy} onClick={onDelete}>
+              Delete
+            </button>
+          ) : null}
           {onRefund && o.paymentStatus === "paid" ? (
             <button type="button" className="ad-btn" disabled={busy} onClick={onRefund}>
               Refund
@@ -544,6 +560,9 @@ function ApiOrders({ store, storeId, go, sub }: PageProps & { sub: string }) {
   const refund = useOrderMutation(storeId, (i: { id: string }) =>
     orderApi.refund(storeId, i.id, "Refunded from the order desk", true),
   );
+  const [manual, setManual] = useState(false);
+  const del = useExtrasMutation(storeId, (oid: string) => extrasApi.orderDelete(storeId, oid));
+  const resend = useExtrasMutation(storeId, (oid: string) => extrasApi.orderResend(storeId, oid));
   const rows = useMemo(() => (list.data?.items ?? []).map(orderFromApi), [list.data]);
   const total = list.data?.total ?? 0;
   const pages = Math.max(1, list.data?.totalPages ?? 1);
@@ -606,12 +625,29 @@ function ApiOrders({ store, storeId, go, sub }: PageProps & { sub: string }) {
         title="Orders"
         sub={`${total} orders${stats.data?.unreadNew ? ` · ${stats.data.unreadNew} new` : ""}`}
         actions={
-          <button type="button" className="ad-btn" onClick={exportCsv}>
-            <Download size={15} />
-            Export CSV
-          </button>
+          <>
+            <button type="button" className="ad-btn primary" onClick={() => setManual(true)}>
+              <Plus size={15} />
+              New order
+            </button>
+            <button type="button" className="ad-btn" onClick={exportCsv}>
+              <Download size={15} />
+              Export CSV
+            </button>
+          </>
         }
       />
+      {manual ? (
+        <ManualOrderModal
+          store={store}
+          storeId={storeId}
+          onClose={() => setManual(false)}
+          onCreated={(oid) => {
+            setManual(false);
+            go(`orders/${oid}`);
+          }}
+        />
+      ) : null}
       <div className="ad-card" style={{ display: "grid", gap: 14, minWidth: 0 }}>
         <div className="ad-toolbar">
           <div
@@ -843,6 +879,22 @@ function ApiOrders({ store, storeId, go, sub }: PageProps & { sub: string }) {
             )
           }
           onInvoice={() => invoice(active)}
+          onResend={() =>
+            resend.mutate(active.id, {
+              onSuccess: () => toast.success("Confirmation e-mail sent"),
+              onError: fail,
+            })
+          }
+          onDelete={() => {
+            if (!window.confirm(`Delete ${active.number} for good? This can't be undone.`)) return;
+            del.mutate(active.id, {
+              onSuccess: () => {
+                toast.success(`${active.number} deleted`);
+                go("orders");
+              },
+              onError: fail,
+            });
+          }}
           onRefund={() => {
             if (!window.confirm(`Refund ${money(store, active.total)} for ${active.number}?`))
               return;

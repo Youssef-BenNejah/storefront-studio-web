@@ -32,6 +32,12 @@ export interface ApiImage {
   art?: WireArt | null;
   alt?: string | null;
   position: number;
+  /** Public API only: responsive widths and loading placeholder of an uploaded photo. */
+  srcset?: string | null;
+  width?: number | null;
+  height?: number | null;
+  placeholder?: string | null;
+  dominant?: string | null;
 }
 
 export interface ApiProduct {
@@ -156,6 +162,10 @@ export function imageFromApi(img: ApiImage, fallback: ArtDescriptor): ArtDescrip
     ...(src ? { src } : {}),
     ...(img.assetId ? { assetId: img.assetId } : {}),
     ...(img.alt ? { alt: img.alt } : {}),
+    ...(img.srcset ? { srcset: img.srcset } : {}),
+    ...(img.width && img.height ? { w: img.width, h: img.height } : {}),
+    ...(img.placeholder ? { placeholder: img.placeholder } : {}),
+    ...(img.dominant ? { dominant: img.dominant } : {}),
   };
 }
 
@@ -349,7 +359,11 @@ export const catalogApi = {
   },
   media: {
     /** J-01. The server re-encodes, strips EXIF and returns the asset that a product image points at. */
-    upload: (storeId: string, file: File, kind: "product" | "category" | "logo" | "hero" | "other") => {
+    upload: (
+      storeId: string,
+      file: File,
+      kind: "product" | "category" | "logo" | "hero" | "other",
+    ) => {
       const form = new FormData();
       form.set("file", file);
       form.set("storeId", storeId);

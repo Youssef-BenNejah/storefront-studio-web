@@ -1,0 +1,3 @@
+catalogue (active, by _id)           stage "FETCH" examined 55228 keys 55228 returned 50000 ms 173
+product by slug                      stage "FETCH" examined 0 keys 0 returned 0 ms 0
+products by category                 stage "FETCH" examined 10000 keys 10000 returned 10000 ms 22

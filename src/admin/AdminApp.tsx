@@ -1,6 +1,8 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Activity as ActivityIcon,
   BarChart3,
+  Images,
   Bell,
   ExternalLink,
   Globe,
@@ -51,6 +53,9 @@ const DiscountsPage = lazy(() => import("./Catalog").then((m) => ({ default: m.D
 const DomainPage = lazy(() => import("./Settings").then((m) => ({ default: m.DomainPage })));
 const InboxPage = lazy(() => import("./Inbox"));
 const WebhooksPage = lazy(() => import("./Webhooks"));
+const MediaPage = lazy(() => import("./Extras").then((m) => ({ default: m.MediaPage })));
+const AnalyticsPage = lazy(() => import("./Extras").then((m) => ({ default: m.AnalyticsPage })));
+const ActivityPage = lazy(() => import("./Extras").then((m) => ({ default: m.ActivityPage })));
 const SettingsPage = lazy(() => import("./Settings").then((m) => ({ default: m.SettingsPage })));
 
 function LocalOnly({ name }: { name: string }) {
@@ -58,7 +63,10 @@ function LocalOnly({ name }: { name: string }) {
     <div className="ad-page">
       <div className="ad-empty">
         <b style={{ fontSize: 18, color: "var(--ad-text)" }}>{name} needs the server</b>
-        <span>Reviews, subscribers, messages and webhooks are stored by the API. Connect this app to the API to use it.</span>
+        <span>
+          Reviews, subscribers, messages and webhooks are stored by the API. Connect this app to the
+          API to use it.
+        </span>
       </div>
     </div>
   );
@@ -66,15 +74,18 @@ function LocalOnly({ name }: { name: string }) {
 
 const NAV = [
   { id: "", label: "Overview", icon: LayoutDashboard },
+  { id: "analytics", label: "Analytics", icon: BarChart3 },
   { id: "orders", label: "Orders", icon: ShoppingBag },
   { id: "products", label: "Products", icon: Package },
   { id: "categories", label: "Categories", icon: Tags },
   { id: "customers", label: "Customers", icon: Users },
   { id: "discounts", label: "Discounts", icon: Percent },
+  { id: "media", label: "Media", icon: Images },
   { id: "inbox", label: "Inbox", icon: MessageSquare },
   { id: "webhooks", label: "Webhooks", icon: Webhook },
   { id: "appearance", label: "Appearance", icon: PaletteIcon },
   { id: "domain", label: "Domain", icon: Globe },
+  { id: "activity", label: "Activity", icon: ActivityIcon },
   { id: "settings", label: "Settings", icon: Settings },
 ] as const;
 
@@ -305,6 +316,12 @@ export default function AdminApp({
         return <CustomersPage {...props} sub={sub} />;
       case "discounts":
         return <DiscountsPage {...props} />;
+      case "analytics":
+        return <AnalyticsPage {...props} />;
+      case "media":
+        return <MediaPage {...props} />;
+      case "activity":
+        return <ActivityPage {...props} />;
       case "inbox":
         return apiEnabled() ? <InboxPage {...props} /> : <LocalOnly name="Inbox" />;
       case "webhooks":

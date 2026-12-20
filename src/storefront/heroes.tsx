@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { heroUrl, useSf, artUrl } from "./ctx";
 import { Price, ProductImg } from "./cards";
+import { HeroImg, SIZES_CARD, SIZES_FULL } from "./Img";
 
 function HeroText({
   center = false,
@@ -50,7 +51,7 @@ function Split() {
           className="sf-img"
           style={{ aspectRatio: store.design.surface.imageShape === "circle" ? "1" : "4 / 5" }}
         >
-          <img src={heroUrl(store, store.design.seed % 9)} alt="" />
+          <HeroImg seed={store.design.seed % 9} priority />
         </div>
       </div>
     </section>
@@ -61,7 +62,7 @@ function Full() {
   const { store } = useSf();
   return (
     <section className="sf-hero sf-hero-full">
-      <img src={heroUrl(store, 3, 1)} alt="" />
+      <HeroImg seed={3} mode={1} priority sizes={SIZES_FULL} />
       <div className="sf-wrap" style={{ maxWidth: 820 }}>
         <HeroText center light />
       </div>
@@ -210,16 +211,16 @@ function Collage() {
           <HeroText />
         </div>
         <div className="sf-free-img a">
-          <img src={heroUrl(store, 2, 0)} alt="" />
+          <HeroImg seed={2} mode={0} priority sizes={SIZES_CARD} />
         </div>
         <div className="sf-free-img b">
-          <img src={heroUrl(store, 5, 1)} alt="" />
+          <HeroImg seed={5} mode={1} sizes={SIZES_CARD} />
         </div>
         <div className="sf-free-img c">
-          <img src={heroUrl(store, 8, 2)} alt="" />
+          <HeroImg seed={8} mode={2} sizes={SIZES_CARD} />
         </div>
         <div className="sf-free-img d">
-          <img src={heroUrl(store, 11, 1)} alt="" />
+          <HeroImg seed={11} mode={1} sizes={SIZES_CARD} />
         </div>
       </div>
     </section>

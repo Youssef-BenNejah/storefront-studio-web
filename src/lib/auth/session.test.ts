@@ -15,8 +15,20 @@ const json = (status: number, body: unknown) =>
     status,
     headers: { "Content-Type": status >= 400 ? "application/problem+json" : "application/json" },
   });
-const envelope = <T>(data: T) => ({ success: true, message: "OK", data, timestamp: "2026-12-18T10:00:00Z" });
-const user = { id: "u1", email: "ada@example.com", fullName: "Ada Lovelace", role: "USER", emailVerified: false, stores: [] };
+const envelope = <T>(data: T) => ({
+  success: true,
+  message: "OK",
+  data,
+  timestamp: "2026-12-18T10:00:00Z",
+});
+const user = {
+  id: "u1",
+  email: "ada@example.com",
+  fullName: "Ada Lovelace",
+  role: "USER",
+  emailVerified: false,
+  stores: [],
+};
 
 let calls: { path: string; init: RequestInit }[];
 function mockApi(routes: Record<string, () => Response>) {
@@ -65,7 +77,8 @@ describe("API mode", () => {
 
   it("starts only once even when called repeatedly (strict mode)", async () => {
     mockApi({
-      "POST /auth/refresh": () => json(401, { status: 401, code: "UNAUTHENTICATED", detail: "no cookie" }),
+      "POST /auth/refresh": () =>
+        json(401, { status: 401, code: "UNAUTHENTICATED", detail: "no cookie" }),
     });
 
     await Promise.all([startSession(), startSession(), startSession()]);
@@ -75,7 +88,8 @@ describe("API mode", () => {
 
   it("stays anonymous without a cookie and never touches localStorage", async () => {
     mockApi({
-      "POST /auth/refresh": () => json(401, { status: 401, code: "UNAUTHENTICATED", detail: "no cookie" }),
+      "POST /auth/refresh": () =>
+        json(401, { status: 401, code: "UNAUTHENTICATED", detail: "no cookie" }),
     });
 
     await startSession();
@@ -89,25 +103,37 @@ describe("API mode", () => {
 
     const result = await signIn("  ADA@example.com ", "Aa1!aaaa");
 
-    expect(result).toMatchObject({ email: "ada@example.com", name: "Ada Lovelace", emailVerified: false });
-    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({ email: "ada@example.com", password: "Aa1!aaaa" });
+    expect(result).toMatchObject({
+      email: "ada@example.com",
+      name: "Ada Lovelace",
+      emailVerified: false,
+    });
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({
+      email: "ada@example.com",
+      password: "Aa1!aaaa",
+    });
     expect(getAccessToken()).toBe("t2");
     expect(window.localStorage.getItem("storefront-studio-auth")).toBeNull();
   });
 
   it("falls back to the e-mail prefix when there is no full name", async () => {
     mockApi({
-      "POST /auth/login": () => json(200, envelope({ accessToken: "t2", user: { ...user, fullName: null } })),
+      "POST /auth/login": () =>
+        json(200, envelope({ accessToken: "t2", user: { ...user, fullName: null } })),
     });
     expect((await signIn("ada@example.com", "x")).name).toBe("ada");
   });
 
   it("a wrong password is an ApiError with code BAD_CREDENTIALS and no refresh attempt", async () => {
     mockApi({
-      "POST /auth/login": () => json(401, { status: 401, code: "BAD_CREDENTIALS", detail: "Invalid credentials" }),
+      "POST /auth/login": () =>
+        json(401, { status: 401, code: "BAD_CREDENTIALS", detail: "Invalid credentials" }),
     });
 
-    await expect(signIn("ada@example.com", "nope")).rejects.toMatchObject({ code: "BAD_CREDENTIALS", status: 401 });
+    await expect(signIn("ada@example.com", "nope")).rejects.toMatchObject({
+      code: "BAD_CREDENTIALS",
+      status: 401,
+    });
     expect(paths()).toEqual(["POST /auth/login"]);
   });
 
@@ -152,7 +178,9 @@ describe("API mode", () => {
 
   it("signs out through the API and forgets the token even if the call fails", async () => {
     setAccessToken("t4");
-    mockApi({ "POST /auth/logout": () => json(500, { status: 500, code: "INTERNAL_ERROR", detail: "boom" }) });
+    mockApi({
+      "POST /auth/logout": () => json(500, { status: 500, code: "INTERNAL_ERROR", detail: "boom" }),
+    });
 
     await signOut();
 
@@ -184,8 +212,12 @@ describe("local mode (no VITE_API_BASE_URL)", () => {
     await signUp("local@example.com", "Aa1!aaaa", "Local Person");
     await signOut();
 
-    await expect(signIn("local@example.com", "Wrong1!aa")).rejects.toThrow("Wrong email or password.");
-    await expect(signIn("local@example.com", "Aa1!aaaa")).resolves.toMatchObject({ name: "Local Person" });
+    await expect(signIn("local@example.com", "Wrong1!aa")).rejects.toThrow(
+      "Wrong email or password.",
+    );
+    await expect(signIn("local@example.com", "Aa1!aaaa")).resolves.toMatchObject({
+      name: "Local Person",
+    });
     expect(calls).toHaveLength(0);
   });
 

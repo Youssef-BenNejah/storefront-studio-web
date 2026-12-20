@@ -1,0 +1,197 @@
+{
+    "metrics": {
+        "http_req_tls_handshaking": {
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0
+        },
+        "http_req_receiving": {
+            "p(90)": 0.27176599999999984,
+            "p(95)": 0.4571929999999995,
+            "avg": 0.1525743883366463,
+            "min": 0.02189,
+            "med": 0.08767,
+            "max": 64.29049
+        },
+        "http_req_duration{expected_response:true}": {
+            "min": 0.06754,
+            "med": 4.85991,
+            "max": 551.16765,
+            "p(90)": 9.158864000000001,
+            "p(95)": 58.41360799999996,
+            "avg": 9.61941649798771
+        },
+        "vus_max": {
+            "value": 200,
+            "min": 200,
+            "max": 200
+        },
+        "http_req_duration": {
+            "max": 671.74404,
+            "p(90)": 16.503564,
+            "p(95)": 27.49359799999966,
+            "avg": 12.307041577354747,
+            "min": 0.06314,
+            "med": 9.55625,
+            "thresholds": {
+                "p(95)<1500": false
+            }
+        },
+        "data_sent": {
+            "count": 22923066,
+            "rate": 119880.07052917127
+        },
+        "http_reqs": {
+            "count": 52815,
+            "rate": 276.2050209600313
+        },
+        "http_req_blocked": {
+            "p(90)": 0.00781,
+            "p(95)": 0.00935,
+            "avg": 0.039072937233743894,
+            "min": 0.00165,
+            "med": 0.00484,
+            "max": 44.54989
+        },
+        "http_req_sending": {
+            "avg": 0.027145052920571695,
+            "min": 0.00682,
+            "med": 0.01892,
+            "max": 5.93813,
+            "p(90)": 0.04752,
+            "p(95)": 0.05544
+        },
+        "http_req_connecting": {
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0.03133990911672821,
+            "min": 0,
+            "med": 0,
+            "max": 44.46992
+        },
+        "data_received": {
+            "rate": 236144.86495885014,
+            "count": 45154831
+        },
+        "http_req_waiting": {
+            "min": 0,
+            "med": 9.39873,
+            "max": 671.61776,
+            "p(90)": 16.252059999999997,
+            "p(95)": 27.094858999999925,
+            "avg": 12.127322136097641
+        },
+        "checks": {
+            "passes": 52814,
+            "fails": 0,
+            "value": 1
+        },
+        "vus": {
+            "max": 200,
+            "value": 7,
+            "min": 2
+        },
+        "http_req_failed": {
+            "passes": 24738,
+            "fails": 28077,
+            "thresholds": {
+                "rate<0.01": true
+            },
+            "value": 0.468389662027833
+        },
+        "iteration_duration": {
+            "med": 1019.21952,
+            "max": 1727.27984,
+            "p(90)": 1034.235796,
+            "p(95)": 1065.182294,
+            "avg": 1025.8102500787638,
+            "min": 1011.63854
+        },
+        "iterations": {
+            "count": 26407,
+            "rate": 138.0998956450165
+        }
+    },
+    "setup_data": {
+        "ids": [
+            "6b279b3d4a4aa3fdb658f29f",
+            "6b279b3d4a4aa3fdb658f2a1",
+            "6b279b3d4a4aa3fdb658f2a2",
+            "6b279b3d4a4aa3fdb658f2a3",
+            "6b279b3d4a4aa3fdb658f2a4",
+            "6b279b3d4a4aa3fdb658f2a5",
+            "6b279b3d4a4aa3fdb658f2a6",
+            "6b279b3d4a4aa3fdb658f2a7",
+            "6b279b3d4a4aa3fdb658f2a8",
+            "6b279b3d4a4aa3fdb658f2a9",
+            "6b279b3d4a4aa3fdb658f2aa",
+            "6b279b3d4a4aa3fdb658f2ab",
+            "6b279b3d4a4aa3fdb658f2ac",
+            "6b279b3d4a4aa3fdb658f2ad",
+            "6b279b3d4a4aa3fdb658f2ae",
+            "6b279b3d4a4aa3fdb658f2af",
+            "6b279b3d4a4aa3fdb658f2b0",
+            "6b279b3d4a4aa3fdb658f2b1",
+            "6b279b3d4a4aa3fdb658f2b2",
+            "6b279b3d4a4aa3fdb658f2b3",
+            "6b279b3d4a4aa3fdb658f2b4",
+            "6b279b3d4a4aa3fdb658f2b5",
+            "6b279b3d4a4aa3fdb658f2b6",
+            "6b279b3d4a4aa3fdb658f2b7",
+            "6b279b3d4a4aa3fdb658f2b8",
+            "6b279b3d4a4aa3fdb658f2b9",
+            "6b279b3d4a4aa3fdb658f2ba",
+            "6b279b3d4a4aa3fdb658f2bb",
+            "6b279b3d4a4aa3fdb658f2bc",
+            "6b279b3d4a4aa3fdb658f2bd",
+            "6b279b3d4a4aa3fdb658f2be",
+            "6b279b3d4a4aa3fdb658f2bf",
+            "6b279b3d4a4aa3fdb658f2c0",
+            "6b279b3d4a4aa3fdb658f2c1",
+            "6b279b3d4a4aa3fdb658f2c2",
+            "6b279b3d4a4aa3fdb658f2c3",
+            "6b279b3d4a4aa3fdb658f2c4",
+            "6b279b3d4a4aa3fdb658f2c5",
+            "6b279b3d4a4aa3fdb658f2c6",
+            "6b279b3d4a4aa3fdb658f2c7",
+            "6b279b3d4a4aa3fdb658f2c8",
+            "6b279b3d4a4aa3fdb658f2c9",
+            "6b279b3d4a4aa3fdb658f2ca",
+            "6b279b3d4a4aa3fdb658f2cb",
+            "6b279b3d4a4aa3fdb658f2cc",
+            "6b279b3d4a4aa3fdb658f2cd",
+            "6b279b3d4a4aa3fdb658f2ce",
+            "6b279b3d4a4aa3fdb658f2cf",
+            "6b279b3d4a4aa3fdb658f2d0",
+            "6b279b3d4a4aa3fdb658f2d1",
+            "6b279b3d4a4aa3fdb658f2d2",
+            "6b279b3d4a4aa3fdb658f2d3",
+            "6b279b3d4a4aa3fdb658f2d4"
+        ]
+    },
+    "root_group": {
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {},
+        "checks": {
+            "price 200": {
+                "path": "::price 200",
+                "id": "5258e71d5368b313eb2d15919bda51b1",
+                "passes": 26407,
+                "fails": 0,
+                "name": "price 200"
+            },
+            "order placed or refused cleanly": {
+                "name": "order placed or refused cleanly",
+                "path": "::order placed or refused cleanly",
+                "id": "61222b68e1c3e4792caed5f0ebc71b92",
+                "passes": 26407,
+                "fails": 0
+            }
+        }
+    }
+}

@@ -38,6 +38,14 @@ export interface ArtDescriptor {
   src?: string;
   /** API mode: the uploaded media asset behind `src`. */
   assetId?: string;
+  /** API mode: responsive widths of `src`, ready for the `srcset` attribute. */
+  srcset?: string;
+  /** The photo's own size, so its space is reserved before it loads. */
+  w?: number;
+  h?: number;
+  /** A tiny blurred JPEG data URL and the average colour, shown while the photo loads. */
+  placeholder?: string;
+  dominant?: string;
   alt?: string;
 }
 

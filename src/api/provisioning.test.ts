@@ -24,7 +24,7 @@ describe("provisioning stream", () => {
   beforeEach(() => vi.mocked(requestRaw).mockReset());
 
   it("parses an event block and ignores heartbeats", () => {
-    expect(parseSseBlock(': keep-alive')).toBeNull();
+    expect(parseSseBlock(": keep-alive")).toBeNull();
     const e = parseSseBlock('id:7\nevent:step\ndata:{"id":"dns","state":"running","label":"DNS"}');
     expect(e).toEqual({ id: 7, type: "step", data: { id: "dns", state: "running", label: "DNS" } });
   });

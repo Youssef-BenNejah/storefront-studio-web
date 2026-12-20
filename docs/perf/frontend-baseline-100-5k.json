@@ -1,0 +1,94 @@
+{
+  "at": "2026-12-20T09:40:25.918Z",
+  "runs": 3,
+  "results": {
+    "perf-100": {
+      "runs": [
+        {
+          "firstProductMs": 416,
+          "loadedMs": 3424,
+          "requests": 73,
+          "transferKB": 703,
+          "jsKB": 262,
+          "catalogRequests": 4,
+          "catalogKB": 175,
+          "heapMB": 6
+        },
+        {
+          "firstProductMs": 379,
+          "loadedMs": 3391,
+          "requests": 74,
+          "transferKB": 712,
+          "jsKB": 262,
+          "catalogRequests": 4,
+          "catalogKB": 175,
+          "heapMB": 6
+        },
+        {
+          "firstProductMs": 353,
+          "loadedMs": 3361,
+          "requests": 74,
+          "transferKB": 712,
+          "jsKB": 262,
+          "catalogRequests": 4,
+          "catalogKB": 175,
+          "heapMB": 6
+        }
+      ],
+      "median": {
+        "firstProductMs": 379,
+        "loadedMs": 3391,
+        "requests": 74,
+        "transferKB": 712,
+        "jsKB": 262,
+        "catalogRequests": 4,
+        "catalogKB": 175,
+        "heapMB": 6
+      }
+    },
+    "perf-5k": {
+      "runs": [
+        {
+          "firstProductMs": 3409,
+          "loadedMs": 6421,
+          "requests": 138,
+          "transferKB": 4050,
+          "jsKB": 262,
+          "catalogRequests": 68,
+          "catalogKB": 3513,
+          "heapMB": 12
+        },
+        {
+          "firstProductMs": 2995,
+          "loadedMs": 6000,
+          "requests": 138,
+          "transferKB": 4050,
+          "jsKB": 262,
+          "catalogRequests": 68,
+          "catalogKB": 3513,
+          "heapMB": 12
+        },
+        {
+          "firstProductMs": 3412,
+          "loadedMs": 6414,
+          "requests": 138,
+          "transferKB": 4050,
+          "jsKB": 262,
+          "catalogRequests": 68,
+          "catalogKB": 3513,
+          "heapMB": 12
+        }
+      ],
+      "median": {
+        "firstProductMs": 3409,
+        "loadedMs": 6414,
+        "requests": 138,
+        "transferKB": 4050,
+        "jsKB": 262,
+        "catalogRequests": 68,
+        "catalogKB": 3513,
+        "heapMB": 12
+      }
+    }
+  }
+}

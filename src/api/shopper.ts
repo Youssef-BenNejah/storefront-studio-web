@@ -61,9 +61,18 @@ const bearer = (key: string): Record<string, string> => {
 };
 
 /** One shopper call: bearer, and one silent refresh (cookie) on 401. Never touches the platform token. */
-async function call<T>(key: string, path: string, opts: Parameters<typeof request>[1] = {}): Promise<T> {
+async function call<T>(
+  key: string,
+  path: string,
+  opts: Parameters<typeof request>[1] = {},
+): Promise<T> {
   const run = () =>
-    request<T>(path, { ...opts, auth: false, refresh: false, headers: { ...bearer(key), ...opts.headers } });
+    request<T>(path, {
+      ...opts,
+      auth: false,
+      refresh: false,
+      headers: { ...bearer(key), ...opts.headers },
+    });
   try {
     return await run();
   } catch (err) {
@@ -89,7 +98,12 @@ export const shopperApi = {
   /** Silent sign-in from the `sf_refresh` cookie. `null` when there is no session. */
   async refresh(key: string) {
     try {
-      const r = await request<AuthView>(`${acct(key)}/refresh`, { auth: false, refresh: false, method: "POST", body: {} });
+      const r = await request<AuthView>(`${acct(key)}/refresh`, {
+        auth: false,
+        refresh: false,
+        method: "POST",
+        body: {},
+      });
       tokens.set(key, r.accessToken);
       changed();
       return r.shopper;
@@ -99,28 +113,56 @@ export const shopperApi = {
   },
   async logout(key: string) {
     try {
-      await request(`${acct(key)}/logout`, { auth: false, refresh: false, method: "POST", body: {}, headers: bearer(key) });
+      await request(`${acct(key)}/logout`, {
+        auth: false,
+        refresh: false,
+        method: "POST",
+        body: {},
+        headers: bearer(key),
+      });
     } finally {
       tokens.delete(key);
       changed();
     }
   },
   me: (key: string) => call<ShopperProfile>(key, `${acct(key)}/me`),
-  patchMe: (key: string, body: Partial<Pick<ShopperProfile, "name" | "phone" | "marketingOptIn">>) =>
-    call<ShopperProfile>(key, `${acct(key)}/me`, { method: "PATCH", body }),
+  patchMe: (
+    key: string,
+    body: Partial<Pick<ShopperProfile, "name" | "phone" | "marketingOptIn">>,
+  ) => call<ShopperProfile>(key, `${acct(key)}/me`, { method: "PATCH", body }),
   orders: (key: string) =>
     call<{ items: ShopperOrderRow[] }>(key, `${acct(key)}/orders`).then((p) => p.items ?? []),
   forgot: (key: string, email: string) =>
     request(`${acct(key)}/forgot-password`, { auth: false, refresh: false, body: { email } }),
   reset: (key: string, token: string, newPassword: string) =>
-    request(`${acct(key)}/reset-password`, { auth: false, refresh: false, body: { token, newPassword } }),
+    request(`${acct(key)}/reset-password`, {
+      auth: false,
+      refresh: false,
+      body: { token, newPassword },
+    }),
   changePassword: (key: string, currentPassword: string, newPassword: string) =>
     call<void>(key, `${acct(key)}/change-password`, { body: { currentPassword, newPassword } }),
   setDefaultAddress: (key: string, id: string) =>
-    call<ShopperAddress>(key, `${acct(key)}/addresses/${encodeURIComponent(id)}/default`, { method: "PATCH" }),
+    call<ShopperAddress>(key, `${acct(key)}/addresses/${encodeURIComponent(id)}/default`, {
+      method: "PATCH",
+    }),
   addresses: (key: string) => call<ShopperAddress[]>(key, `${acct(key)}/addresses`),
-  addAddress: (key: string, body: Partial<ShopperAddress> & { name: string; address: string; city: string }) =>
-    call<ShopperAddress>(key, `${acct(key)}/addresses`, { body: { ...body, makeDefault: body.default } }),
+  updateAddress: (
+    key: string,
+    id: string,
+    body: Partial<ShopperAddress> & { name: string; address: string; city: string },
+  ) =>
+    call<ShopperAddress>(key, `${acct(key)}/addresses/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body,
+    }),
+  addAddress: (
+    key: string,
+    body: Partial<ShopperAddress> & { name: string; address: string; city: string },
+  ) =>
+    call<ShopperAddress>(key, `${acct(key)}/addresses`, {
+      body: { ...body, makeDefault: body.default },
+    }),
   deleteAddress: (key: string, id: string) =>
     call<void>(key, `${acct(key)}/addresses/${encodeURIComponent(id)}`, { method: "DELETE" }),
   /** U-13, GDPR export: the JSON the shopper may keep. */
@@ -171,20 +213,30 @@ interface Wish {
 
 export const wishlistApi = {
   async list(key: string) {
-    const r = await requestWithHeaders<Wish>(`${base(key)}/wishlist`, { auth: false, refresh: false, headers: wishHeaders(key) });
+    const r = await requestWithHeaders<Wish>(`${base(key)}/wishlist`, {
+      auth: false,
+      refresh: false,
+      headers: wishHeaders(key),
+    });
     keepWishToken(key, r.headers);
     return r.data.productIds ?? [];
   },
   async add(key: string, id: string) {
     const r = await requestWithHeaders<Wish>(`${base(key)}/wishlist/${encodeURIComponent(id)}`, {
-      method: "PUT", auth: false, refresh: false, headers: wishHeaders(key),
+      method: "PUT",
+      auth: false,
+      refresh: false,
+      headers: wishHeaders(key),
     });
     keepWishToken(key, r.headers);
     return r.data.productIds ?? [];
   },
   async remove(key: string, id: string) {
     const r = await requestWithHeaders<Wish>(`${base(key)}/wishlist/${encodeURIComponent(id)}`, {
-      method: "DELETE", auth: false, refresh: false, headers: wishHeaders(key),
+      method: "DELETE",
+      auth: false,
+      refresh: false,
+      headers: wishHeaders(key),
     });
     return r.data.productIds ?? [];
   },
@@ -192,7 +244,10 @@ export const wishlistApi = {
   async merge(key: string) {
     const anon = readWishToken(key);
     const r = await requestWithHeaders<Wish>(`${base(key)}/wishlist/merge`, {
-      method: "POST", auth: false, refresh: false, body: { productIds: [] },
+      method: "POST",
+      auth: false,
+      refresh: false,
+      body: { productIds: [] },
       headers: { ...bearer(key), ...(anon ? { "X-Wishlist-Token": anon } : {}) },
     });
     dropWishToken(key);
@@ -224,7 +279,11 @@ interface ServerCart {
   lines: { id: string; productId: string; quantity: number; selections: Record<string, string> }[];
 }
 const toLines = (c: ServerCart | null | undefined): CartLine[] =>
-  (c?.lines ?? []).map((l) => ({ productId: l.productId, quantity: l.quantity, selections: l.selections ?? {} }));
+  (c?.lines ?? []).map((l) => ({
+    productId: l.productId,
+    quantity: l.quantity,
+    selections: l.selections ?? {},
+  }));
 const cartHeaders = (key: string): Record<string, string> => {
   const h: Record<string, string> = { ...bearer(key) };
   const t = readCartToken(key);
@@ -240,7 +299,13 @@ export const cartApi = {
   async load(key: string): Promise<CartLine[]> {
     if (!shopperSignedIn(key) && !readCartToken(key)) return [];
     try {
-      return toLines(await request<ServerCart>(`${base(key)}/cart`, { auth: false, refresh: false, headers: cartHeaders(key) }));
+      return toLines(
+        await request<ServerCart>(`${base(key)}/cart`, {
+          auth: false,
+          refresh: false,
+          headers: cartHeaders(key),
+        }),
+      );
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) {
         writeCartToken(key, null); // the cart expired (TTL)
@@ -252,13 +317,29 @@ export const cartApi = {
   async save(key: string, lines: CartLine[]): Promise<CartLine[]> {
     if (!shopperSignedIn(key) && !readCartToken(key)) {
       if (!lines.length) return [];
-      const r = await requestWithHeaders<{ token?: string | null }>(`${base(key)}/cart`, { auth: false, refresh: false, body: {} });
+      const r = await requestWithHeaders<{ token?: string | null }>(`${base(key)}/cart`, {
+        auth: false,
+        refresh: false,
+        body: {},
+      });
       writeCartToken(key, r.headers.get("X-Cart-Token") ?? r.data.token ?? null);
     }
-    const body = { lines: lines.map((l) => ({ productId: l.productId, quantity: l.quantity, selections: l.selections })) };
+    const body = {
+      lines: lines.map((l) => ({
+        productId: l.productId,
+        quantity: l.quantity,
+        selections: l.selections,
+      })),
+    };
     try {
       return toLines(
-        await request<ServerCart>(`${base(key)}/cart/lines`, { method: "PUT", auth: false, refresh: false, body, headers: cartHeaders(key) }),
+        await request<ServerCart>(`${base(key)}/cart/lines`, {
+          method: "PUT",
+          auth: false,
+          refresh: false,
+          body,
+          headers: cartHeaders(key),
+        }),
       );
     } catch (err) {
       if (err instanceof ApiError && err.status === 404 && !shopperSignedIn(key)) {
@@ -271,7 +352,11 @@ export const cartApi = {
   async merge(key: string): Promise<CartLine[]> {
     const anonymous = readCartToken(key);
     const r = await request<ServerCart>(`${base(key)}/cart/merge`, {
-      method: "POST", auth: false, refresh: false, body: {}, headers: cartHeaders(key),
+      method: "POST",
+      auth: false,
+      refresh: false,
+      body: {},
+      headers: cartHeaders(key),
     });
     if (anonymous) writeCartToken(key, null);
     return toLines(r);
@@ -298,28 +383,64 @@ export interface ReviewList {
 export const engagementApi = {
   /** T-50. Always answers the same: the e-mail is confirmed by link (double opt-in). */
   subscribe: (key: string, email: string, source = "footer") =>
-    request<{ status: string }>(`${base(key)}/newsletter`, { auth: false, refresh: false, body: { email, source } }),
+    request<{ status: string }>(`${base(key)}/newsletter`, {
+      auth: false,
+      refresh: false,
+      body: { email, source },
+    }),
   /** T-52. `honeypot` is the hidden field: a human leaves it empty. */
-  contact: (key: string, body: { name: string; email: string; message: string; honeypot: string }) =>
-    request(`${base(key)}/contact`, { auth: false, refresh: false, body }),
+  contact: (
+    key: string,
+    body: { name: string; email: string; message: string; honeypot: string },
+  ) => request(`${base(key)}/contact`, { auth: false, refresh: false, body }),
   reviews: (key: string, slug: string) =>
-    request<ReviewList>(`${base(key)}/products/${encodeURIComponent(slug)}/reviews?pageSize=20`, { auth: false, refresh: false }),
-  submitReview: (key: string, slug: string, body: { name: string; rating: number; title: string; body: string }) =>
-    call<{ status: string }>(key, `${base(key)}/products/${encodeURIComponent(slug)}/reviews`, { body }),
+    request<ReviewList>(`${base(key)}/products/${encodeURIComponent(slug)}/reviews?pageSize=20`, {
+      auth: false,
+      refresh: false,
+    }),
+  submitReview: (
+    key: string,
+    slug: string,
+    body: { name: string; rating: number; title: string; body: string },
+  ) =>
+    call<{ status: string }>(key, `${base(key)}/products/${encodeURIComponent(slug)}/reviews`, {
+      body,
+    }),
   /** T-51: the link in the e-mail. */
   confirmNewsletter: (key: string, token: string) =>
-    request<{ email?: string }>(`${base(key)}/newsletter/confirm?token=${encodeURIComponent(token)}`, { auth: false, refresh: false }),
+    request<{ email?: string }>(
+      `${base(key)}/newsletter/confirm?token=${encodeURIComponent(token)}`,
+      { auth: false, refresh: false },
+    ),
   unsubscribeNewsletter: (key: string, token: string) =>
-    request<{ email?: string }>(`${base(key)}/newsletter/unsubscribe?token=${encodeURIComponent(token)}`, { auth: false, refresh: false }),
+    request<{ email?: string }>(
+      `${base(key)}/newsletter/unsubscribe?token=${encodeURIComponent(token)}`,
+      { auth: false, refresh: false },
+    ),
   /** T-57: the short link of a product page, and where a short link leads. */
   share: (key: string, slug: string) =>
-    request<{ code: string; url: string }>(`${base(key)}/products/${encodeURIComponent(slug)}/share`, { auth: false, refresh: false, body: {} }),
+    request<{ code: string; url: string }>(
+      `${base(key)}/products/${encodeURIComponent(slug)}/share`,
+      { auth: false, refresh: false, body: {} },
+    ),
   resolveShare: (key: string, code: string) =>
-    request<{ path: string; productId: string }>(`${base(key)}/share/${encodeURIComponent(code)}`, { auth: false, refresh: false }),
+    request<{ path: string; productId: string }>(`${base(key)}/share/${encodeURIComponent(code)}`, {
+      auth: false,
+      refresh: false,
+    }),
   /** T-56: top reviews, shown by the Testimonials section. */
   testimonials: (key: string) =>
-    request<{ id: string; name: string; rating: number; title: string | null; body: string; productTitle: string | null; verifiedPurchase: boolean }[]>(
-      `${base(key)}/testimonials`, { auth: false, refresh: false }),
+    request<
+      {
+        id: string;
+        name: string;
+        rating: number;
+        title: string | null;
+        body: string;
+        productTitle: string | null;
+        verifiedPurchase: boolean;
+      }[]
+    >(`${base(key)}/testimonials`, { auth: false, refresh: false }),
   stockAlert: (key: string, slug: string, email: string) =>
     request<{ subscribed: boolean; inStock: boolean }>(
       `${base(key)}/products/${encodeURIComponent(slug)}/stock-alerts`,
@@ -342,7 +463,8 @@ export function useProductReviews(key: string, slug: string, enabled = true) {
 export function trackingRefused(): boolean {
   if (typeof navigator === "undefined") return true;
   const nav = navigator as Navigator & { globalPrivacyControl?: boolean; msDoNotTrack?: string };
-  const dnt = nav.doNotTrack ?? (window as unknown as { doNotTrack?: string }).doNotTrack ?? nav.msDoNotTrack;
+  const dnt =
+    nav.doNotTrack ?? (window as unknown as { doNotTrack?: string }).doNotTrack ?? nav.msDoNotTrack;
   return dnt === "1" || dnt === "yes" || nav.globalPrivacyControl === true;
 }
 
@@ -360,12 +482,19 @@ function sessionId(): string {
   }
 }
 
-export type BeaconEvent = { type: "page_view" | "product_view" | "add_to_cart" | "checkout_start" | "purchase"; path?: string; productId?: string };
+export type BeaconEvent = {
+  type: "page_view" | "product_view" | "add_to_cart" | "checkout_start" | "purchase";
+  path?: string;
+  productId?: string;
+};
 
 /** Fire and forget. No cookie, no identifier beyond a per-tab session id, nothing at all when DNT/GPC is on. */
 export function track(key: string, events: BeaconEvent[]): void {
   if (!apiEnabled() || trackingRefused() || !events.length) return;
-  const referrer = document.referrer && !document.referrer.startsWith(location.origin) ? document.referrer : undefined;
+  const referrer =
+    document.referrer && !document.referrer.startsWith(location.origin)
+      ? document.referrer
+      : undefined;
   void request(`${base(key)}/events`, {
     auth: false,
     refresh: false,

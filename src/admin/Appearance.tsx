@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ExternalLink, History, Redo2, RotateCcw, Undo2 } from "lucide-react";
 import { nanoid } from "nanoid";
 import { toast } from "sonner";
@@ -23,6 +23,7 @@ import {
   TypographyPanel,
 } from "@/platform/wizard/DesignPanels";
 import "@/platform/platform.css";
+import { QuickPublishCard } from "./Extras";
 import { PageHead, Pill, Skeleton, dateTimeFmt, useLatency, type PageProps } from "./shared";
 
 const tabs = ["Palette", "Typography", "Style", "Components", "Layout", "Content"] as const;
@@ -59,6 +60,8 @@ interface EditorProps {
   onPublish: () => void;
   onDiscard: () => void;
   onPreview?: (() => void) | undefined;
+  /** API mode: extra controls under the panels (quick publish, similarity). */
+  extras?: ReactNode;
 }
 
 function LocalAppearance({ store, storeId }: PageProps) {
@@ -201,7 +204,9 @@ function ApiEditor({
     setStatus("saving");
     const run = (async () => {
       try {
-        etag.current = (await designAdminApi.saveDraft(storeId, body, etag.current ?? undefined)) ?? etag.current;
+        etag.current =
+          (await designAdminApi.saveDraft(storeId, body, etag.current ?? undefined)) ??
+          etag.current;
         setHasDraft(true);
         setError("");
         setStatus("saved");
@@ -211,9 +216,11 @@ function ApiEditor({
         throw err;
       }
     })();
-    inFlight.current = run.catch(() => undefined).finally(() => {
-      inFlight.current = null;
-    });
+    inFlight.current = run
+      .catch(() => undefined)
+      .finally(() => {
+        inFlight.current = null;
+      });
     await run;
   };
 
@@ -378,6 +385,29 @@ function ApiEditor({
       onPublish={() => void publish()}
       onDiscard={() => void discard()}
       onPreview={() => void preview()}
+      extras={
+        <QuickPublishCard
+          storeId={storeId}
+          sections={design.sections}
+          darkMode={design.darkMode}
+          onDone={async () => {
+            // the server also synced the open draft, so take its new ETag and the new live version
+            if (inFlight.current) await inFlight.current;
+            const fresh = await designAdminApi.get(storeId);
+            setPublished(fresh.published);
+            etag.current = fresh.draft?.etag ?? null;
+            setHasDraft(Boolean(fresh.draft));
+            if (fresh.draft) {
+              latest.current = fresh.draft.config;
+              setDesign(fresh.draft.config);
+            } else {
+              latest.current = fresh.published.config;
+              setDesign(fresh.published.config);
+            }
+            refresh();
+          }}
+        />
+      }
     />
   );
 }
@@ -399,6 +429,7 @@ function Editor({
   onPublish,
   onDiscard,
   onPreview,
+  extras,
 }: EditorProps) {
   const [tab, setTab] = useState<(typeof tabs)[number]>("Palette");
   const [device, setDevice] = useState<Device>("desktop");
@@ -464,12 +495,7 @@ function Editor({
                 Preview
               </button>
             ) : null}
-            <button
-              type="button"
-              className="ad-btn"
-              disabled={!dirty || busy}
-              onClick={onDiscard}
-            >
+            <button type="button" className="ad-btn" disabled={!dirty || busy} onClick={onDiscard}>
               <RotateCcw size={14} />
               Discard
             </button>
@@ -536,6 +562,7 @@ function Editor({
             ))}
           </div>
           <div className="ap-panels">{panel()}</div>
+          {extras}
           {showHistory ? (
             <div style={{ display: "grid", gap: 8 }}>
               <h3 style={{ margin: 0, fontSize: 14 }}>Version history</h3>
@@ -550,9 +577,7 @@ function Editor({
                     style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}
                   >
                     {h.color ? (
-                      <i
-                        style={{ width: 22, height: 22, borderRadius: 6, background: h.color }}
-                      />
+                      <i style={{ width: 22, height: 22, borderRadius: 6, background: h.color }} />
                     ) : null}
                     <span>
                       {h.label}

@@ -21,7 +21,9 @@ function verifyOnce(token: string) {
 /** `/verify-email?token=…`: the target of the link in the verification e-mail (A-09). */
 export default function VerifyEmail({ token }: { token: string | undefined }) {
   const [status, setStatus] = useState<Status>(
-    token ? { state: "working" } : { state: "failed", message: "This verification link is incomplete." },
+    token
+      ? { state: "working" }
+      : { state: "failed", message: "This verification link is incomplete." },
   );
 
   useEffect(() => {

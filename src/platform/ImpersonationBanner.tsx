@@ -14,10 +14,37 @@ export function ImpersonationBanner() {
   return (
     <div
       role="status"
-      style={{ position: "fixed", insetInline: 0, bottom: 0, zIndex: 9999, background: "#7a2e0e", color: "#fff", padding: "8px 14px", display: "flex", gap: 12, alignItems: "center", justifyContent: "center", flexWrap: "wrap" }}
+      style={{
+        position: "fixed",
+        insetInline: 0,
+        bottom: 0,
+        zIndex: 9999,
+        background: "#7a2e0e",
+        color: "#fff",
+        padding: "8px 14px",
+        display: "flex",
+        gap: 12,
+        alignItems: "center",
+        justifyContent: "center",
+        flexWrap: "wrap",
+      }}
     >
-      <span>Acting as this store&apos;s owner until {new Date(imp.expiresAt).toLocaleTimeString()}. Everything you do is recorded.</span>
-      <button type="button" onClick={stopImpersonation} style={{ background: "#fff", color: "#7a2e0e", border: 0, borderRadius: 6, padding: "4px 12px", fontWeight: 600 }}>
+      <span>
+        Acting as this store&apos;s owner until {new Date(imp.expiresAt).toLocaleTimeString()}.
+        Everything you do is recorded.
+      </span>
+      <button
+        type="button"
+        onClick={stopImpersonation}
+        style={{
+          background: "#fff",
+          color: "#7a2e0e",
+          border: 0,
+          borderRadius: 6,
+          padding: "4px 12px",
+          fontWeight: 600,
+        }}
+      >
         Exit
       </button>
     </div>

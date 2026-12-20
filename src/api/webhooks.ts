@@ -26,11 +26,15 @@ const s = (id: string) => `/stores/${encodeURIComponent(id)}/integrations`;
 const key = (id: string) => ["webhooks", id] as const;
 
 export const useWebhooks = (id: string) =>
-  useQuery({ queryKey: key(id), queryFn: () => request<{ webhooks: WebhookEndpoint[]; events: string[] }>(s(id)) });
+  useQuery({
+    queryKey: key(id),
+    queryFn: () => request<{ webhooks: WebhookEndpoint[]; events: string[] }>(s(id)),
+  });
 export const useDeliveries = (id: string, endpoint: string | null) =>
   useQuery({
     queryKey: [...key(id), endpoint, "deliveries"],
-    queryFn: () => request<PageOf<WebhookDelivery>>(`${s(id)}/webhooks/${endpoint}/deliveries?pageSize=20`),
+    queryFn: () =>
+      request<PageOf<WebhookDelivery>>(`${s(id)}/webhooks/${endpoint}/deliveries?pageSize=20`),
     enabled: Boolean(endpoint),
   });
 export function useWebhookActions(id: string) {
@@ -42,6 +46,9 @@ export function useWebhookActions(id: string) {
         request<{ endpoint: WebhookEndpoint; secret: string }>(`${s(id)}/webhooks`, { body }),
       onSuccess: done,
     }),
-    remove: useMutation({ mutationFn: (eid: string) => request(`${s(id)}/webhooks/${eid}`, { method: "DELETE" }), onSuccess: done }),
+    remove: useMutation({
+      mutationFn: (eid: string) => request(`${s(id)}/webhooks/${eid}`, { method: "DELETE" }),
+      onSuccess: done,
+    }),
   };
 }

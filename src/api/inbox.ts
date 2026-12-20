@@ -48,16 +48,30 @@ export const inboxKeys = {
   msgs: (id: string, status: string) => ["inbox", id, "msgs", status] as const,
 };
 
-const q = (status: string) => (status ? `?status=${encodeURIComponent(status)}&pageSize=50` : "?pageSize=50");
+const q = (status: string) =>
+  status ? `?status=${encodeURIComponent(status)}&pageSize=50` : "?pageSize=50";
 
 export const useInboxSummary = (id: string) =>
-  useQuery({ queryKey: inboxKeys.summary(id), queryFn: () => request<InboxSummary>(`${s(id)}/inbox/summary`), refetchInterval: 60_000 });
+  useQuery({
+    queryKey: inboxKeys.summary(id),
+    queryFn: () => request<InboxSummary>(`${s(id)}/inbox/summary`),
+    refetchInterval: 60_000,
+  });
 export const useAdminReviews = (id: string, status: string) =>
-  useQuery({ queryKey: inboxKeys.reviews(id, status), queryFn: () => request<PageOf<AdminReview>>(`${s(id)}/reviews${q(status)}`) });
+  useQuery({
+    queryKey: inboxKeys.reviews(id, status),
+    queryFn: () => request<PageOf<AdminReview>>(`${s(id)}/reviews${q(status)}`),
+  });
 export const useSubscribers = (id: string, status: string) =>
-  useQuery({ queryKey: inboxKeys.subs(id, status), queryFn: () => request<PageOf<Subscriber>>(`${s(id)}/newsletter/subscribers${q(status)}`) });
+  useQuery({
+    queryKey: inboxKeys.subs(id, status),
+    queryFn: () => request<PageOf<Subscriber>>(`${s(id)}/newsletter/subscribers${q(status)}`),
+  });
 export const useMessages = (id: string, status: string) =>
-  useQuery({ queryKey: inboxKeys.msgs(id, status), queryFn: () => request<PageOf<ContactMessage>>(`${s(id)}/contact-messages${q(status)}`) });
+  useQuery({
+    queryKey: inboxKeys.msgs(id, status),
+    queryFn: () => request<PageOf<ContactMessage>>(`${s(id)}/contact-messages${q(status)}`),
+  });
 
 export function useInboxActions(id: string) {
   const qc = useQueryClient();
@@ -68,13 +82,27 @@ export function useInboxActions(id: string) {
         request(`${s(id)}/reviews/${v.id}`, { method: "PATCH", body: { status: v.status } }),
       onSuccess: done,
     }),
-    deleteReview: useMutation({ mutationFn: (rid: string) => request(`${s(id)}/reviews/${rid}`, { method: "DELETE" }), onSuccess: done }),
-    deleteSubscriber: useMutation({ mutationFn: (sid: string) => request(`${s(id)}/newsletter/subscribers/${sid}`, { method: "DELETE" }), onSuccess: done }),
-    setMessage: useMutation({
-      mutationFn: (v: { id: string; status: string }) =>
-        request(`${s(id)}/contact-messages/${v.id}`, { method: "PATCH", body: { status: v.status } }),
+    deleteReview: useMutation({
+      mutationFn: (rid: string) => request(`${s(id)}/reviews/${rid}`, { method: "DELETE" }),
       onSuccess: done,
     }),
-    deleteMessage: useMutation({ mutationFn: (mid: string) => request(`${s(id)}/contact-messages/${mid}`, { method: "DELETE" }), onSuccess: done }),
+    deleteSubscriber: useMutation({
+      mutationFn: (sid: string) =>
+        request(`${s(id)}/newsletter/subscribers/${sid}`, { method: "DELETE" }),
+      onSuccess: done,
+    }),
+    setMessage: useMutation({
+      mutationFn: (v: { id: string; status: string }) =>
+        request(`${s(id)}/contact-messages/${v.id}`, {
+          method: "PATCH",
+          body: { status: v.status },
+        }),
+      onSuccess: done,
+    }),
+    deleteMessage: useMutation({
+      mutationFn: (mid: string) =>
+        request(`${s(id)}/contact-messages/${mid}`, { method: "DELETE" }),
+      onSuccess: done,
+    }),
   };
 }

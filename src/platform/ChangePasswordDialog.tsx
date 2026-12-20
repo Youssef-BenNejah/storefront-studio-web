@@ -62,7 +62,11 @@ export function ChangePasswordDialog() {
       }}
     >
       <DialogTrigger asChild>
-        <button type="button" className="button button-ghost button-sm" aria-label="Change password">
+        <button
+          type="button"
+          className="button button-ghost button-sm"
+          aria-label="Change password"
+        >
           <KeyRound size={14} />
           <span className="pl-hide-sm">Change password</span>
         </button>

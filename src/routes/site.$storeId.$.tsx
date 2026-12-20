@@ -17,7 +17,12 @@ export const Route = createFileRoute("/site/$storeId/$")({
     const { s, preview, token } = Route.useSearch();
     return (
       <EnsureStore id={storeId}>
-        <SiteView storeId={storeId} splat={_splat ?? ""} query={s ?? (token ? `token=${encodeURIComponent(token)}` : undefined)} preview={preview} />
+        <SiteView
+          storeId={storeId}
+          splat={_splat ?? ""}
+          query={s ?? (token ? `token=${encodeURIComponent(token)}` : undefined)}
+          preview={preview}
+        />
       </EnsureStore>
     );
   },

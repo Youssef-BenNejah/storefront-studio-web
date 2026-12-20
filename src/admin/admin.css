@@ -598,6 +598,34 @@
     padding: 14px;
   }
 }
+@container ad (max-width: 640px) {
+  /* phones: touch targets of at least 40 px */
+  .ad-btn,
+  .ad-btn.sm {
+    min-height: 40px;
+  }
+  .ad-ic {
+    width: 40px;
+    height: 40px;
+  }
+  .ad-toolbar {
+    min-width: 0;
+  }
+  /* segmented tabs scroll sideways instead of widening the whole toolbar */
+  .ad-seg {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .ad-seg button {
+    white-space: nowrap;
+  }
+  /* date filters share the row instead of being clipped at a fixed width */
+  .ad-toolbar input[type="date"] {
+    flex: 1 1 140px;
+    width: auto !important;
+    min-width: 0;
+  }
+}
 @container ad (min-width: 901px) {
   .ad-show-sm {
     display: none !important;

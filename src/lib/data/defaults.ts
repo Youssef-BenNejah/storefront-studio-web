@@ -1,8 +1,10 @@
 import type {
   BusinessType,
+  Category,
   Currency,
   DesignConfig,
   Language,
+  Product,
   Store,
   StoreSettings,
 } from "@/types/store";
@@ -375,19 +377,23 @@ export function buildStore(
   id: string,
   passwordHash: string,
   status: Store["status"] = "provisioning",
+  /** API mode: products and categories from the server's seed. Left out, the offline generator is used. */
+  seeded?: { categories: Category[]; products: Product[] },
 ): Store {
   const colors: [string, string, string] = [
     draft.design.palette.text,
     draft.design.palette.primary,
     draft.design.palette.surfaceAlt,
   ];
-  const catalog = generateCatalog(
-    draft.identity.businessType,
-    draft.identity.language,
-    draft.design.seed,
-    draft.productCount,
-    colors,
-  );
+  const catalog =
+    seeded ??
+    generateCatalog(
+      draft.identity.businessType,
+      draft.identity.language,
+      draft.design.seed,
+      draft.productCount,
+      colors,
+    );
   const random = mulberry32(draft.design.seed + 991);
   const names = [
     "Yasmine Cole",
@@ -554,5 +560,10 @@ export function logoForName(name: string, design: DesignConfig) {
     .map((word) => word[0])
     .join("")
     .toUpperCase();
-  return monogramLogo(initials || "S", "circle", design.palette.primary, design.palette.primaryContrast);
+  return monogramLogo(
+    initials || "S",
+    "circle",
+    design.palette.primary,
+    design.palette.primaryContrast,
+  );
 }

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { apiEnabled, request } from "./client";
 import type { BusinessType } from "@/types/store";
 import { businessTypes as localBusinessTypes } from "@/lib/data/catalogs";
@@ -94,4 +95,143 @@ export function useBusinessTypes(): BusinessTypeRef[] {
     staleTime: ONE_HOUR,
   });
   return query.data && query.data.length > 0 ? query.data : localBusinessTypes;
+}
+
+/* ---------- countries, currencies, registrars, payment methods (C-04..C-07) ---------- */
+import {
+  countries as localCountries,
+  currencies as localCurrencies,
+  registrars as localRegistrars,
+} from "@/lib/data/countries";
+import type { Currency } from "@/types/store";
+
+type CountryRow = (typeof localCountries)[number];
+type RegistrarRow = (typeof localRegistrars)[number];
+export interface PaymentMethodRef {
+  id: string;
+  label: string;
+  online: boolean;
+}
+
+export const referenceExtraKeys = {
+  countries: ["reference", "countries"] as const,
+  currencies: ["reference", "currencies"] as const,
+  registrars: ["reference", "registrars"] as const,
+  paymentMethods: ["reference", "payment-methods"] as const,
+};
+
+const asRows = (rows: unknown): Record<string, unknown>[] =>
+  Array.isArray(rows) ? rows.filter((r): r is Record<string, unknown> => Boolean(r)) : [];
+
+export function mapCountries(rows: unknown): CountryRow[] {
+  return asRows(rows)
+    .filter((r) => typeof r["name"] === "string" && typeof r["defaultCurrency"] === "string")
+    .map((r) => ({
+      name: r["name"] as string,
+      flag: typeof r["flag"] === "string" ? r["flag"] : "",
+      currency: r["defaultCurrency"] as Currency,
+    }));
+}
+export function mapCurrencies(rows: unknown): Currency[] {
+  return asRows(rows)
+    .map((r) => r["code"])
+    .filter((c): c is Currency => typeof c === "string");
+}
+export function mapRegistrars(rows: unknown): RegistrarRow[] {
+  return asRows(rows)
+    .filter((r) => typeof r["id"] === "string")
+    .map((r) => ({ id: r["id"] as string, auto: r["autoConnect"] === true }));
+}
+
+function useList<T>(
+  key: readonly string[],
+  path: string,
+  map: (rows: unknown) => T[],
+  local: T[],
+): T[] {
+  const q = useQuery({
+    queryKey: key,
+    queryFn: async () => map(await request<unknown>(path, { auth: false })),
+    enabled: apiEnabled(),
+    staleTime: ONE_HOUR,
+  });
+  return q.data && q.data.length > 0 ? q.data : local;
+}
+
+export const useCountries = () =>
+  useList(referenceExtraKeys.countries, "/reference/countries", mapCountries, localCountries);
+export const useCurrencies = () =>
+  useList(referenceExtraKeys.currencies, "/reference/currencies", mapCurrencies, localCurrencies);
+export const useRegistrars = () =>
+  useList(referenceExtraKeys.registrars, "/reference/registrars", mapRegistrars, localRegistrars);
+export function usePaymentMethods(): PaymentMethodRef[] {
+  const local: PaymentMethodRef[] = [
+    "Cash on delivery",
+    "Card",
+    "Bank transfer",
+    "D17",
+    "Flouci",
+    "Konnect",
+  ].map((id) => ({ id, label: id, online: id !== "Cash on delivery" && id !== "Bank transfer" }));
+  return useList(
+    referenceExtraKeys.paymentMethods,
+    "/reference/payment-methods",
+    (rows) =>
+      asRows(rows)
+        .filter((r) => typeof r["id"] === "string")
+        .map((r) => ({
+          id: r["id"] as string,
+          label: typeof r["label"] === "string" ? r["label"] : (r["id"] as string),
+          online: r["online"] === true,
+        })),
+    local,
+  );
+}
+
+/* ---------- catalog seed (C-12) ---------- */
+import type { ArtDescriptor, Category, Language, Product } from "@/types/store";
+
+export interface CatalogSeed {
+  categories: Category[];
+  products: Product[];
+}
+
+type Colors = [string, string, string];
+
+/** The server paints its seed with default colours; the preview wants the draft's palette. */
+export function recolorSeed(rows: unknown, colors: Colors): CatalogSeed {
+  const raw = (rows ?? {}) as { categories?: Category[]; products?: Product[] };
+  const paint = (a: ArtDescriptor): ArtDescriptor => (a.src ? a : { ...a, colors });
+  return {
+    categories: (raw.categories ?? []).map((c) => ({ ...c, art: paint(c.art) })),
+    products: (raw.products ?? []).map((p) => ({ ...p, images: p.images.map(paint) })),
+  };
+}
+
+/**
+ * C-12. API mode only: the starting products of a store, from the server (cached for an hour). `undefined` while
+ * loading; offline mode builds the catalog locally and never calls this.
+ */
+export function useCatalogSeed(
+  type: BusinessType,
+  language: Language,
+  seed: number,
+  count: 0 | 8 | 16 | 24,
+  colors: Colors,
+): CatalogSeed | undefined {
+  const query = useQuery({
+    queryKey: ["reference", "catalog-seed", type, language, seed, count] as const,
+    queryFn: () =>
+      request<unknown>(
+        `/reference/catalog-seed?type=${type}&language=${language}&seed=${seed}&count=${count}`,
+        { auth: false },
+      ),
+    enabled: apiEnabled(),
+    staleTime: ONE_HOUR,
+  });
+  const key = colors.join("|");
+  return useMemo(
+    () => (query.data ? recolorSeed(query.data, key.split("|") as Colors) : undefined),
+    [query.data, key],
+  );
 }

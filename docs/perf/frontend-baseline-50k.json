@@ -1,0 +1,50 @@
+{
+  "at": "2026-12-20T09:40:52.540Z",
+  "runs": 3,
+  "results": {
+    "perf-50k": {
+      "runs": [
+        {
+          "firstProductMs": 3971,
+          "loadedMs": 6987,
+          "requests": 138,
+          "transferKB": 4050,
+          "jsKB": 262,
+          "catalogRequests": 68,
+          "catalogKB": 3513,
+          "heapMB": 12
+        },
+        {
+          "firstProductMs": 3434,
+          "loadedMs": 6441,
+          "requests": 138,
+          "transferKB": 4050,
+          "jsKB": 262,
+          "catalogRequests": 68,
+          "catalogKB": 3513,
+          "heapMB": 12
+        },
+        {
+          "firstProductMs": 3420,
+          "loadedMs": 6432,
+          "requests": 138,
+          "transferKB": 4050,
+          "jsKB": 262,
+          "catalogRequests": 68,
+          "catalogKB": 3513,
+          "heapMB": 12
+        }
+      ],
+      "median": {
+        "firstProductMs": 3434,
+        "loadedMs": 6441,
+        "requests": 138,
+        "transferKB": 4050,
+        "jsKB": 262,
+        "catalogRequests": 68,
+        "catalogKB": 3513,
+        "heapMB": 12
+      }
+    }
+  }
+}

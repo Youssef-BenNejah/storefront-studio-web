@@ -1,32 +1,29 @@
 import type { ReactNode } from "react";
 import { Eye, Heart, Plus, ShoppingBag, Star } from "lucide-react";
 import type { Product } from "@/types/store";
-import { artUrl, useSf } from "./ctx";
+import { useSf } from "./ctx";
+import { Img } from "./Img";
 
 export function ProductImg({
   product,
   hover = true,
   size = 520,
   view = 0,
+  priority = false,
 }: {
   product: Product;
   hover?: boolean;
   size?: number;
   view?: number;
+  priority?: boolean;
 }) {
   const { store } = useSf();
   const imgs = product.images;
   return (
     <div className="sf-img">
-      <img
-        src={artUrl(imgs[view] ?? imgs[0]!, store.design, size)}
-        alt={product.title}
-        loading="lazy"
-        width={size}
-        height={size}
-      />
+      <Img art={imgs[view] ?? imgs[0]!} alt={product.title} size={size} priority={priority} />
       {hover && imgs[1] && store.design.surface.imageHover === "swap" ? (
-        <img src={artUrl(imgs[1], store.design, size)} alt="" aria-hidden="true" loading="lazy" />
+        <Img art={imgs[1]} size={size} ariaHidden />
       ) : null}
     </div>
   );

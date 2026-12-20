@@ -1,3 +1,6 @@
+import { apiEnabled, describeError } from "@/api/client";
+import { platformApi } from "@/api/platformExtras";
+import { toast } from "sonner";
 import { useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, GripVertical, Sparkles, Wand2 } from "lucide-react";
 import type { DesignConfig, Language, SectionId } from "@/types/store";
@@ -201,6 +204,21 @@ export function PalettePanel({ design, onChange, logo }: PanelProps & { logo?: s
           <Sparkles size={14} />
           {busy ? "Reading your logo…" : "Suggest a palette from my logo"}
         </button>
+        {apiEnabled() ? (
+          <ServerDerive
+            dark={p.background !== "" && p.background < "#555555"}
+            onDerived={(next) => {
+              onChange({ ...design, palette: next });
+              setCustom({
+                primary: next.primary,
+                secondary: next.secondary,
+                accent: next.accent,
+                background: next.background,
+                text: next.text,
+              });
+            }}
+          />
+        ) : null}
       </Panel>
       <Choice
         label="Storefront theme"
@@ -212,6 +230,48 @@ export function PalettePanel({ design, onChange, logo }: PanelProps & { logo?: s
           { value: "both", label: "Both (customer can switch)" },
         ]}
       />
+    </div>
+  );
+}
+
+/** E-04: the server builds a full palette from one brand colour (same algorithm as the local one). */
+function ServerDerive({
+  dark,
+  onDerived,
+}: {
+  dark: boolean;
+  onDerived: (palette: DesignConfig["palette"]) => void;
+}) {
+  const [color, setColor] = useState("#6d5bd0");
+  const [busy, setBusy] = useState(false);
+  return (
+    <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+      <input
+        type="color"
+        aria-label="Brand colour"
+        value={color}
+        onChange={(e) => setColor(e.target.value)}
+      />
+      <button
+        type="button"
+        className="button button-outline button-sm"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            const res = await platformApi.derivePalette({ color, dark });
+            onDerived(res.palette);
+            toast.success("Palette built from your colour");
+          } catch (err) {
+            toast.error(describeError(err));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <Sparkles size={14} />
+        {busy ? "Working…" : "Build a palette from this colour"}
+      </button>
     </div>
   );
 }

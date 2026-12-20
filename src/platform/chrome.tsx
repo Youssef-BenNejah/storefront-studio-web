@@ -3,6 +3,7 @@ import { ensureLocalStore } from "@/api/stores";
 import { useHydrated } from "@/store/useHydrated";
 import { useAuth, usingApi } from "@/lib/auth/session";
 import { ChangePasswordDialog } from "./ChangePasswordDialog";
+import { AccountDialog } from "./AccountDialog";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { LogOut } from "lucide-react";
 
@@ -56,6 +57,7 @@ export function PlatformNav({ light = false }: { light?: boolean }) {
         >
           Create a store
         </Link>
+        {user && usingApi() ? <AccountDialog /> : null}
         {user && usingApi() ? <ChangePasswordDialog /> : null}
         {user ? (
           <button

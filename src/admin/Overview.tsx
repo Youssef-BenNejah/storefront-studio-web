@@ -241,7 +241,11 @@ function OverviewView({
     { l: "Revenue", v: money(store, data.revenue), d: data.dRev },
     { l: "Orders", v: String(data.orders), d: data.dOrd },
     { l: "Avg. order value", v: money(store, data.aov), d: data.dAov },
-    { l: data.visitorsSimulated ? "Visitors (simulated)" : "Visitors", v: data.visitors.toLocaleString(), d: data.dVis },
+    {
+      l: data.visitorsSimulated ? "Visitors (simulated)" : "Visitors",
+      v: data.visitors.toLocaleString(),
+      d: data.dVis,
+    },
     { l: "Conversion", v: `${data.conv.toFixed(1)}%`, d: data.dConv },
   ];
   return (

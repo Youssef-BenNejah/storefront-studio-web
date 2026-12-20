@@ -513,7 +513,8 @@ function ApiProvisioning({ id }: { id: string }) {
         case "sub":
           setSubs((s) => {
             const cur = s[e.data.id] ?? [];
-            const rep = e.data.line.startsWith("Waiting") && cur[cur.length - 1]?.startsWith("Waiting");
+            const rep =
+              e.data.line.startsWith("Waiting") && cur[cur.length - 1]?.startsWith("Waiting");
             return { ...s, [e.data.id]: [...(rep ? cur.slice(0, -1) : cur), e.data.line] };
           });
           break;
@@ -658,7 +659,8 @@ function ApiProvisioning({ id }: { id: string }) {
     }
   };
 
-  if (!hydrated || (!store && !missing)) return <div className="pv grid place-items-center">Loading…</div>;
+  if (!hydrated || (!store && !missing))
+    return <div className="pv grid place-items-center">Loading…</div>;
   if (!store)
     return (
       <div className="pv grid place-items-center text-center px-6">
@@ -672,7 +674,13 @@ function ApiProvisioning({ id }: { id: string }) {
     );
   const doneCount = pipeline.filter((s) => states[s.id] === "done").length;
   const pct = Math.round((doneCount / pipeline.length) * 100);
-  const index = phase === "done" ? pipeline.length : Math.max(0, pipeline.findIndex((s) => states[s.id] !== "done"));
+  const index =
+    phase === "done"
+      ? pipeline.length
+      : Math.max(
+          0,
+          pipeline.findIndex((s) => states[s.id] !== "done"),
+        );
   return (
     <div className="pv">
       <div className="container-studio" style={{ width: "min(100% - 32px, 1400px)" }}>
@@ -688,7 +696,12 @@ function ApiProvisioning({ id }: { id: string }) {
               </span>
               <h1
                 className="display-font"
-                style={{ fontSize: 34, letterSpacing: "-.04em", margin: "12px 0 0", lineHeight: 1.05 }}
+                style={{
+                  fontSize: 34,
+                  letterSpacing: "-.04em",
+                  margin: "12px 0 0",
+                  lineHeight: 1.05,
+                }}
               >
                 {phase === "failed"
                   ? "Something went wrong"
@@ -700,7 +713,14 @@ function ApiProvisioning({ id }: { id: string }) {
             <ol className="pv-steps" aria-label="Provisioning steps">
               {pipeline.map((s) => {
                 const raw = states[s.id] ?? "pending";
-                const state = raw === "done" ? "done" : raw === "running" ? "running" : raw === "failed" ? "failed" : "pending";
+                const state =
+                  raw === "done"
+                    ? "done"
+                    : raw === "running"
+                      ? "running"
+                      : raw === "failed"
+                        ? "failed"
+                        : "pending";
                 return (
                   <li
                     key={s.id}
@@ -725,7 +745,10 @@ function ApiProvisioning({ id }: { id: string }) {
                         </div>
                       ) : null}
                       {state === "failed" && failure ? (
-                        <div role="alert" style={{ marginTop: 8, color: "#fca5a5", fontSize: 12.5 }}>
+                        <div
+                          role="alert"
+                          style={{ marginTop: 8, color: "#fca5a5", fontSize: 12.5 }}
+                        >
                           {failure.message}
                         </div>
                       ) : null}
@@ -763,7 +786,11 @@ function ApiProvisioning({ id }: { id: string }) {
             </ol>
             {phase === "failed" || phase === "cancelled" ? (
               <div style={{ display: "flex", gap: 10 }}>
-                <button type="button" className="button button-primary button-md" onClick={() => void retry()}>
+                <button
+                  type="button"
+                  className="button button-primary button-md"
+                  onClick={() => void retry()}
+                >
                   {phase === "failed" ? "Retry from this step" : "Resume setup"}
                 </button>
                 <Link to="/stores" className="button button-secondary button-md">
@@ -781,12 +808,22 @@ function ApiProvisioning({ id }: { id: string }) {
               </button>
             ) : null}
             {demo ? (
-              <label style={{ display: "flex", gap: 10, alignItems: "center", fontSize: 12.5, color: "#9aa095" }}>
+              <label
+                style={{
+                  display: "flex",
+                  gap: 10,
+                  alignItems: "center",
+                  fontSize: 12.5,
+                  color: "#9aa095",
+                }}
+              >
                 <input
                   type="checkbox"
                   checked={delay}
                   onChange={(e) => void toggleDelay(e.target.checked)}
-                  disabled={states["dns"] === "done" || phase === "done" || states["dns"] === "running"}
+                  disabled={
+                    states["dns"] === "done" || phase === "done" || states["dns"] === "running"
+                  }
                   style={{ accentColor: "#d9f99d" }}
                 />
                 Simulate a DNS delay (demo)
@@ -794,7 +831,13 @@ function ApiProvisioning({ id }: { id: string }) {
             ) : null}
           </div>
           <div style={{ display: "grid", gap: 18, minWidth: 0 }}>
-            <div className="pv-term" ref={term} role="log" aria-live="off" aria-label="Provisioning log">
+            <div
+              className="pv-term"
+              ref={term}
+              role="log"
+              aria-live="off"
+              aria-label="Provisioning log"
+            >
               {logs.map((l, i) => {
                 const m = /^(\[[^\]]+\]) (\S+) (.*)$/.exec(l);
                 return (

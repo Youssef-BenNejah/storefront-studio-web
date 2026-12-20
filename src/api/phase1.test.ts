@@ -9,21 +9,35 @@ const draft = createDefaultDraft("perfume-beauty", "en");
 
 describe("reference mapping", () => {
   it("keeps only well-formed palettes, fonts and business types", () => {
-    expect(mapPalettes([{ id: "a", name: "A", mood: "Warm", tokens: { primary: "#000" } }, { id: 1 }, null])).toHaveLength(1);
+    expect(
+      mapPalettes([
+        { id: "a", name: "A", mood: "Warm", tokens: { primary: "#000" } },
+        { id: 1 },
+        null,
+      ]),
+    ).toHaveLength(1);
     expect(mapPalettes("nope")).toEqual([]);
     expect(mapFontPairs([{ id: "f", heading: "H", body: "B" }, { id: "x" }])).toHaveLength(1);
-    expect(mapBusinessTypes([{ id: "fashion", label: { en: "Fashion" } }, { id: "z" }])).toHaveLength(1);
+    expect(
+      mapBusinessTypes([{ id: "fashion", label: { en: "Fashion" } }, { id: "z" }]),
+    ).toHaveLength(1);
   });
 });
 
 describe("draft mapping", () => {
   it("never sends the admin password and round-trips the step", () => {
-    const payload = toDraftPayload({ ...draft, admin: { ...draft.admin, password: "secret-123" } }, 4);
+    const payload = toDraftPayload(
+      { ...draft, admin: { ...draft.admin, password: "secret-123" } },
+      4,
+    );
     expect(JSON.stringify(payload)).not.toContain("secret-123");
     expect(payload["step"]).toBe(4);
   });
   it("rebuilds a full WizardData from a partial draft and clamps the step", () => {
-    const restored = fromDraftPayload({ identity: { ...draft.identity, name: "Resumed" }, step: 99 });
+    const restored = fromDraftPayload({
+      identity: { ...draft.identity, name: "Resumed" },
+      step: 99,
+    });
     expect(restored.data.identity.name).toBe("Resumed");
     expect(restored.data.design).toBeTruthy();
     expect(restored.data.admin.password.length).toBeGreaterThan(0);
@@ -52,7 +66,12 @@ describe("store mapping", () => {
       slug: "maison",
       status: "live",
       identity: { ...draft.identity },
-      domain: { name: "maison.com", mode: "bought-elsewhere", dnsStatus: "verified", sslStatus: "issued" },
+      domain: {
+        name: "maison.com",
+        mode: "bought-elsewhere",
+        dnsStatus: "verified",
+        sslStatus: "issued",
+      },
       design: draft.design,
       counts: { products: 16, orders: 0 },
       uniquenessScore: 80,

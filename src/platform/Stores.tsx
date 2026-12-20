@@ -5,6 +5,7 @@ import {
   Columns2,
   Copy,
   Download,
+  CopyPlus,
   ExternalLink,
   LayoutDashboard,
   Plus,
@@ -13,12 +14,12 @@ import {
 import { toast } from "sonner";
 import { useStudioStore } from "@/store/useStudioStore";
 import { apiEnabled, describeError } from "@/api/client";
-import { draftApi } from "@/api/drafts";
 import { storeFromApi, useApiStores, useDeleteStore } from "@/api/stores";
 import { teamApi, useAccountInvitations } from "@/api/admin";
 import { useQueryClient } from "@tanstack/react-query";
 import { useHydrated } from "@/store/useHydrated";
 import { Storefront, StorefrontPreview } from "@/storefront/Storefront";
+import { useCatalogSeed } from "@/api/reference";
 import { computeUniqueness } from "@/lib/uniqueness/compute";
 import { createDefaultDraft } from "@/lib/data/defaults";
 import type { Store } from "@/types/store";
@@ -32,7 +33,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { platformApi } from "@/api/platformExtras";
+import { useQuery } from "@tanstack/react-query";
 import { BrowserFrame } from "./BrowserFrame";
+import { DeletedStores, DuplicateStoreDialog, ServerThumb } from "./StoreExtras";
 import { ExportModal } from "./ExportModal";
 import { PlatformNav } from "./chrome";
 import "./platform.css";
@@ -120,8 +124,14 @@ export default function Stores() {
   const navigate = useNavigate();
   const [compare, setCompare] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
+  const serverCompare = useQuery({
+    queryKey: ["stores", "compare", ...picked],
+    queryFn: () => platformApi.compare([picked[0]!, picked[1]!]),
+    enabled: api && compare && picked.length === 2,
+  });
   const [del, setDel] = useState<Store | null>(null);
   const [exporting, setExporting] = useState<Store | null>(null);
+  const [copying, setCopying] = useState<Store | null>(null);
   const scores = useMemo(
     () =>
       Object.fromEntries(
@@ -150,7 +160,7 @@ export default function Stores() {
     };
     if (api) {
       try {
-        await draftApi.save(copy, 0); // D-02: the wizard resumes this draft
+        await platformApi.duplicate(s.id, { mode: "design" }); // F-06: the server saves the wizard draft
       } catch (err) {
         toast.error(describeError(err));
         return;
@@ -170,7 +180,11 @@ export default function Stores() {
         <div className="ui-panel" style={{ display: "grid", gap: 12, textAlign: "center" }}>
           <strong>Couldn’t load your stores</strong>
           <span className="muted">{describeError(remote.error)}</span>
-          <button type="button" className="button button-primary button-sm" onClick={() => void remote.refetch()}>
+          <button
+            type="button"
+            className="button button-primary button-sm"
+            onClick={() => void remote.refetch()}
+          >
             Try again
           </button>
         </div>
@@ -289,6 +303,8 @@ export default function Stores() {
           </div>
         ) : null}
 
+        {api ? <DeletedStores /> : null}
+
         {compare ? (
           <div className="ui-panel" style={{ display: "grid", gap: 16 }}>
             <div
@@ -298,7 +314,7 @@ export default function Stores() {
               <span className="muted" style={{ fontSize: 13 }}>
                 {pair.length < 2
                   ? `Pick ${2 - pair.length} more below`
-                  : `Difference score: ${computeUniqueness(pair[0]!.design, [pair[1]!.design])} / 100`}
+                  : `Difference score: ${serverCompare.data?.difference ?? computeUniqueness(pair[0]!.design, [pair[1]!.design])} / 100`}
               </span>
             </div>
             {pair.length === 2 ? (
@@ -313,7 +329,7 @@ export default function Stores() {
                     toolbar={false}
                     className="compact"
                   >
-                    <StorefrontPreview store={s} />
+                    <SeededPreview store={s} />
                   </BrowserFrame>
                 ))}
               </div>
@@ -348,7 +364,11 @@ export default function Stores() {
                   padding: 10,
                 }}
               >
-                <Thumb store={s} scale={0.2} />
+                {api ? (
+                  <ServerThumb storeId={s.id} fallback={<Thumb store={s} scale={0.2} />} />
+                ) : (
+                  <Thumb store={s} scale={0.2} />
+                )}
               </div>
               <div
                 style={{
@@ -438,6 +458,16 @@ export default function Stores() {
                     <Copy size={14} />
                     Duplicate design
                   </button>
+                  {api ? (
+                    <button
+                      type="button"
+                      className="button button-ghost button-sm"
+                      onClick={() => setCopying(s)}
+                    >
+                      <CopyPlus size={14} />
+                      Copy as new store
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className="button button-ghost button-sm"
@@ -523,8 +553,24 @@ export default function Stores() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <DuplicateStoreDialog
+        store={copying ? { id: copying.id, name: copying.identity.name } : null}
+        onClose={() => setCopying(null)}
+      />
       {exporting ? <ExportModal store={exporting} onClose={() => setExporting(null)} /> : null}
       <span hidden>{nanoid.length}</span>
     </div>
   );
+}
+
+/** The compare view: in API mode the products come from the server's seed for this store's design. */
+function SeededPreview({ store }: { store: Store }) {
+  const seed = useCatalogSeed(
+    store.identity.businessType,
+    store.identity.language,
+    store.design.seed,
+    8,
+    [store.design.palette.text, store.design.palette.primary, store.design.palette.surfaceAlt],
+  );
+  return <StorefrontPreview store={seed ? { ...store, catalog: seed } : store} />;
 }

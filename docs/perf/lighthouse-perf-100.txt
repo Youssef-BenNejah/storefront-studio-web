@@ -1,0 +1,12 @@
+Lighthouse 13, --preset=perf, mobile, simulated slow 4G, store perf-100, production build, 3 runs per page (one line per run)
+home 1 {"score":48,"fcp":1732,"lcp":10149,"cls":0.026,"tbt":705,"jsKB":262,"transferKB":714,"requests":75}
+home 2 {"score":47,"fcp":1755,"lcp":10155,"cls":0.026,"tbt":745,"jsKB":262,"transferKB":714,"requests":75}
+home 3 {"score":45,"fcp":1735,"lcp":10235,"cls":0.026,"tbt":870,"jsKB":262,"transferKB":714,"requests":75}
+collection 1 {"score":50,"fcp":1728,"lcp":10862,"cls":0,"tbt":601,"jsKB":262,"transferKB":664,"requests":70}
+collection 2 {"score":52,"fcp":1813,"lcp":10747,"cls":0,"tbt":525,"jsKB":262,"transferKB":664,"requests":70}
+collection 3 {"score":53,"fcp":1723,"lcp":10674,"cls":0,"tbt":501,"jsKB":262,"transferKB":664,"requests":70}
+product 1 {"score":47,"fcp":1726,"lcp":10060,"cls":0.001,"tbt":732,"jsKB":262,"transferKB":790,"requests":80}
+product 2 {"score":47,"fcp":1738,"lcp":10072,"cls":0.001,"tbt":729,"jsKB":262,"transferKB":790,"requests":80}
+product 3 {"score":46,"fcp":1721,"lcp":10105,"cls":0.001,"tbt":780,"jsKB":262,"transferKB":790,"requests":80}
+cart 1 {"score":57,"fcp":1742,"lcp":9676,"cls":0.004,"tbt":356,"jsKB":262,"transferKB":594,"requests":63}
+cart runs 2-3 and checkout: Lighthouse run failed (the script timed out); not re-run. The cart is in memory so a cold /cart is an empty page anyway.

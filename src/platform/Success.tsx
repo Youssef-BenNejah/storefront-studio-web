@@ -94,6 +94,7 @@ export default function Success({ id }: { id: string }) {
 
   useEffect(() => {
     if (store) setSession(id, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store?.id, id, setSession]);
   useEffect(() => {
     if (!hydrated || !store || matchMedia("(prefers-reduced-motion: reduce)").matches)
@@ -101,6 +102,7 @@ export default function Success({ id }: { id: string }) {
     setConfetti(true);
     const t = window.setTimeout(() => setConfetti(false), 3400);
     return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, store?.id]);
 
   if (!hydrated) return <div className="min-h-screen grid place-items-center muted">Loading…</div>;
@@ -485,7 +487,9 @@ export default function Success({ id }: { id: string }) {
                 </div>
               ) : (
                 <span className="ui-badge ok">
-                  {api ? "Password already shown. Use “Forgot password” to reset it" : "Password removed from this browser"}
+                  {api
+                    ? "Password already shown. Use “Forgot password” to reset it"
+                    : "Password removed from this browser"}
                 </span>
               )}
               {pw ? (
@@ -504,9 +508,7 @@ export default function Success({ id }: { id: string }) {
             <div className="ok-card">
               <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 DNS{" "}
-                <span
-                  className={`ui-badge ${dns === "verified" ? "ok" : "warn"}`}
-                >
+                <span className={`ui-badge ${dns === "verified" ? "ok" : "warn"}`}>
                   {dns === "verified" ? "✓ verified" : dns}
                 </span>
               </span>

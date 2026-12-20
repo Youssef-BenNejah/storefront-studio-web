@@ -1,3 +1,4 @@
+import { platformApi } from "@/api/platformExtras";
 import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -6,6 +7,7 @@ import { describeError, fieldErrors } from "@/api/client";
 import { useAuth, refreshUser, PASSWORD_HINT, PASSWORD_RULE } from "@/lib/auth/session";
 import { passwordStrength } from "@/lib/auth/password";
 import { useApiStores, useDeleteStore } from "@/api/stores";
+import { usePaymentMethods } from "@/api/reference";
 import {
   settingsApi,
   teamApi,
@@ -20,9 +22,15 @@ import {
   type Role,
   type TeamMember,
 } from "@/api/admin";
+import {
+  AccountCard,
+  LocaleCard,
+  StoreOverviewCard,
+  StorefrontTextCard,
+  WordingCard,
+} from "./Extras";
 import { F, Modal, Pill, Skeleton, dateTimeFmt, type PageProps } from "./shared";
 
-const PAYMENT_METHODS = ["Cash on delivery", "Card", "Bank transfer", "D17", "Flouci", "Konnect"];
 const toggle = (list: string[], v: string) =>
   list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
 
@@ -61,7 +69,11 @@ export function ApiSettingsPage({ store, storeId }: PageProps) {
           You have read-only access to this store ({role?.toLowerCase() ?? "support"}).
         </div>
       ) : null}
+      <StoreOverviewCard storeId={storeId} store={store} />
       <DetailsCard storeId={storeId} initial={settings.data.identity} canEdit={canEdit} />
+      {canEdit ? <LocaleCard storeId={storeId} store={store} /> : null}
+      {canEdit ? <StorefrontTextCard storeId={storeId} store={store} /> : null}
+      {canEdit ? <WordingCard storeId={storeId} store={store} /> : null}
       <CommerceCard storeId={storeId} initial={settings.data.settings} canEdit={canEdit} />
       <PagesCard
         storeId={storeId}
@@ -95,7 +107,9 @@ function DetailsCard({
     phone: initial.phone ?? "",
   });
   const [errs, setErrs] = useState<Record<string, string>>({});
-  const save = useSettingsMutation(storeId, (body: typeof v) => settingsApi.identity(storeId, body));
+  const save = useSettingsMutation(storeId, (body: typeof v) =>
+    settingsApi.identity(storeId, body),
+  );
   return (
     <div className="ad-card" style={{ display: "grid", gap: 14 }}>
       <h3>Store details</h3>
@@ -177,6 +191,7 @@ function CommerceCard({
   };
   canEdit: boolean;
 }) {
+  const paymentMethods = usePaymentMethods().map((m) => m.id);
   const [v, setV] = useState(initial);
   const [errs, setErrs] = useState<Record<string, string>>({});
   const save = useSettingsMutation(storeId, () =>
@@ -238,7 +253,7 @@ function CommerceCard({
       <div className="ad-field">
         <span>Payment methods</span>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {PAYMENT_METHODS.map((m) => (
+          {paymentMethods.map((m) => (
             <button
               key={m}
               type="button"
@@ -319,9 +334,7 @@ function PagesCard({
   const pages = useStaticPages(storeId);
   const [general, setGeneral] = useState({ footerText, notificationEmail });
   const [errs, setErrs] = useState<Record<string, string>>({});
-  const saveGeneral = useSettingsMutation(storeId, () =>
-    settingsApi.general(storeId, general),
-  );
+  const saveGeneral = useSettingsMutation(storeId, () => settingsApi.general(storeId, general));
   const saveOrder = useSettingsMutation(storeId, (ids: string[]) =>
     settingsApi.order(storeId, ids),
   );
@@ -384,10 +397,7 @@ function PagesCard({
         {pages.isPending ? <span className="ad-sub">Loading…</span> : null}
         <div style={{ display: "grid", gap: 6 }}>
           {list.map((p) => (
-            <div
-              key={p.id}
-              style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}
-            >
+            <div key={p.id} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>
               <label style={{ display: "flex", gap: 8, alignItems: "center", flex: 1 }}>
                 <input
                   type="checkbox"
@@ -432,7 +442,12 @@ function PagesCard({
         </div>
       </div>
       {editing ? (
-        <PageEditor storeId={storeId} page={editing} canEdit={canEdit} onClose={() => setEditing(null)} />
+        <PageEditor
+          storeId={storeId}
+          page={editing}
+          canEdit={canEdit}
+          onClose={() => setEditing(null)}
+        />
       ) : null}
     </div>
   );
@@ -752,7 +767,12 @@ function SecurityCard({ storeId, isOwner }: { storeId: string; isOwner: boolean 
           </div>
         ) : !setup ? (
           <div>
-            <button type="button" className="ad-btn primary" disabled={busy} onClick={() => void start()}>
+            <button
+              type="button"
+              className="ad-btn primary"
+              disabled={busy}
+              onClick={() => void start()}
+            >
               Set up two-factor
             </button>
           </div>
@@ -799,7 +819,8 @@ function SecurityCard({ storeId, isOwner }: { storeId: string; isOwner: boolean 
           </div>
         ) : null}
       </div>
-      <PasswordCard />
+      <PasswordCard storeId={storeId} />
+      <AccountCard />
       {codes ? <RecoveryCodes codes={codes} onClose={() => setCodes(null)} /> : null}
       {disabling ? (
         <DisableTwoFactor
@@ -819,7 +840,8 @@ function RecoveryCodes({ codes, onClose }: { codes: string[]; onClose: () => voi
   return (
     <Modal title="Save your recovery codes" onClose={() => (saved ? onClose() : undefined)}>
       <p className="ad-sub" style={{ margin: 0 }}>
-        Each code works once if you lose your phone. They are shown only now, so store them somewhere safe.
+        Each code works once if you lose your phone. They are shown only now, so store them
+        somewhere safe.
       </p>
       <ul
         data-testid="recovery-codes"
@@ -850,7 +872,8 @@ function RecoveryCodes({ codes, onClose }: { codes: string[]; onClose: () => voi
         </button>
       </div>
       <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
-        <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} />I saved them
+        <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} />I
+        saved them
       </label>
       <div style={{ display: "flex", justifyContent: "flex-end" }}>
         <button type="button" className="ad-btn primary" disabled={!saved} onClick={onClose}>
@@ -928,7 +951,7 @@ function DisableTwoFactor({ onClose, onDone }: { onClose: () => void; onDone: ()
   );
 }
 
-function PasswordCard() {
+function PasswordCard({ storeId }: { storeId: string }) {
   const [pw, setPw] = useState({ cur: "", next: "", again: "" });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -986,7 +1009,7 @@ function PasswordCard() {
             if (pw.next !== pw.again) return setErr("The new passwords do not match");
             setBusy(true);
             try {
-              await authApi.changePassword(pw.cur, pw.next);
+              await platformApi.changePassword(storeId, pw.cur, pw.next); // R-22, the store-scoped A-08
               setPw({ cur: "", next: "", again: "" });
               toast.success("Password changed. Your other devices were signed out.");
             } catch (e) {
@@ -1032,7 +1055,12 @@ function AuditCard({ storeId }: { storeId: string }) {
       </div>
       {d && d.totalPages > 1 ? (
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <button type="button" className="ad-btn sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+          <button
+            type="button"
+            className="ad-btn sm"
+            disabled={page <= 1}
+            onClick={() => setPage(page - 1)}
+          >
             Previous
           </button>
           <span className="ad-sub">
@@ -1063,7 +1091,9 @@ function DangerCard({ storeId, name }: { storeId: string; name: string }) {
   return (
     <div className="ad-card" style={{ display: "grid", gap: 10, borderColor: "#fca5a5" }}>
       <h3 style={{ color: "#dc2626" }}>Danger zone</h3>
-      <span className="ad-sub">Deleting this store removes it, its products, orders and customers.</span>
+      <span className="ad-sub">
+        Deleting this store removes it, its products, orders and customers.
+      </span>
       <div>
         <button type="button" className="ad-btn danger" onClick={() => setOpen(true)}>
           <Trash2 size={14} />

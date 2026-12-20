@@ -1,5 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Copy, Download, ImagePlus, Plus, Search, Trash2, Upload } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Boxes,
+  Copy,
+  Download,
+  FileUp,
+  ImagePlus,
+  Plus,
+  Search,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import { nanoid } from "nanoid";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -19,6 +31,8 @@ import {
   useProductList,
   type ProductQuery,
 } from "@/api/catalog";
+import { extrasApi, useTags } from "@/api/extras";
+import { ImportModal, StockModal } from "./Extras";
 import {
   Confirm,
   Drawer,
@@ -110,7 +124,11 @@ function useLocalSource({ store, storeId }: PageProps, f: Filters): ProductsSour
         (f.cat === "all" || p.categoryId === f.cat) &&
         (f.st === "all" || p.status === f.st) &&
         (f.stock === "all" ||
-          (f.stock === "out" ? p.stock === 0 : f.stock === "low" ? p.stock > 0 && p.stock <= 5 : p.stock > 0)) &&
+          (f.stock === "out"
+            ? p.stock === 0
+            : f.stock === "low"
+              ? p.stock > 0 && p.stock <= 5
+              : p.stock > 0)) &&
         (!f.q || `${p.title} ${p.sku}`.toLowerCase().includes(f.q.toLowerCase())),
     );
     const key = f.sort.replace(/^-/, "") as "title" | "price" | "stock" | "createdAt";
@@ -190,7 +208,11 @@ function useApiSource({ store, storeId }: PageProps, f: Filters): ProductsSource
   };
   const list = useProductList(storeId, params);
   const cats = useApiCategories(storeId);
-  const palette = [store.design.palette.primary, store.design.palette.accent, store.design.palette.surfaceAlt];
+  const palette = [
+    store.design.palette.primary,
+    store.design.palette.accent,
+    store.design.palette.surfaceAlt,
+  ];
   const fallback = fallbackArt(store.identity.businessType, palette);
   const categories = useMemo(
     () => (cats.data ?? []).map((c) => categoryFromApi(c, fallback)),
@@ -206,7 +228,9 @@ function useApiSource({ store, storeId }: PageProps, f: Filters): ProductsSource
   const patch = useCatalogMutation(storeId, (i: { id: string; body: Record<string, unknown> }) =>
     catalogApi.products.patch(storeId, i.id, i.body),
   );
-  const dup = useCatalogMutation(storeId, (id: string) => catalogApi.products.duplicate(storeId, id));
+  const dup = useCatalogMutation(storeId, (id: string) =>
+    catalogApi.products.duplicate(storeId, id),
+  );
   const bulk = useCatalogMutation(storeId, (i: { ids: string[]; action: string }) =>
     catalogApi.products.bulk(storeId, i.ids, i.action),
   );
@@ -274,6 +298,8 @@ export default function Products(props: PageProps) {
   const src = useProductsSource(props, filters);
   const [edit, setEdit] = useState<Product | "new" | null>(null);
   const [rm, setRm] = useState<Product | null>(null);
+  const [stockFor, setStockFor] = useState<Product | null>(null);
+  const [importing, setImporting] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const run = async (job: () => Promise<void>, ok?: string) => {
@@ -308,7 +334,8 @@ export default function Products(props: PageProps) {
         />
       </div>
     );
-  const filtered = filters.q || filters.cat !== "all" || filters.st !== "all" || filters.stock !== "all";
+  const filtered =
+    filters.q || filters.cat !== "all" || filters.st !== "all" || filters.stock !== "all";
   return (
     <div className="ad-page">
       <PageHead
@@ -325,6 +352,12 @@ export default function Products(props: PageProps) {
               <Download size={15} />
               Export CSV
             </button>
+            {apiEnabled() ? (
+              <button type="button" className="ad-btn" onClick={() => setImporting(true)}>
+                <FileUp size={15} />
+                Import CSV
+              </button>
+            ) : null}
             <button type="button" className="ad-btn primary" onClick={() => setEdit("new")}>
               <Plus size={15} />
               Add product
@@ -513,21 +546,31 @@ export default function Products(props: PageProps) {
                       aria-label={`Toggle status of ${p.title}`}
                       disabled={busy}
                       onClick={() =>
-                        void run(() =>
-                          src.setStatus(p, p.status === "active" ? "draft" : "active"),
-                        )
+                        void run(() => src.setStatus(p, p.status === "active" ? "draft" : "active"))
                       }
                     >
                       <Pill kind={p.status === "active" ? "active" : "draft"}>{p.status}</Pill>
                     </button>
                   </td>
                   <td style={{ textAlign: "end", whiteSpace: "nowrap" }}>
+                    {apiEnabled() ? (
+                      <button
+                        type="button"
+                        className="ad-ic"
+                        aria-label={`Adjust stock of ${p.title}`}
+                        onClick={() => setStockFor(p)}
+                      >
+                        <Boxes size={15} />
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       className="ad-ic"
                       aria-label={`Duplicate ${p.title}`}
                       disabled={busy}
-                      onClick={() => void run(() => src.duplicate(p), "Product duplicated as draft")}
+                      onClick={() =>
+                        void run(() => src.duplicate(p), "Product duplicated as draft")
+                      }
                     >
                       <Copy size={15} />
                     </button>
@@ -546,7 +589,9 @@ export default function Products(props: PageProps) {
           </table>
           {src.rows.length === 0 ? (
             <Empty
-              title={!filtered && src.totalAll === 0 ? "Your catalog is empty" : "No products match"}
+              title={
+                !filtered && src.totalAll === 0 ? "Your catalog is empty" : "No products match"
+              }
               text={
                 !filtered && src.totalAll === 0
                   ? "Add your first product to start selling."
@@ -596,6 +641,12 @@ export default function Products(props: PageProps) {
           product={edit === "new" ? null : edit}
           onClose={() => setEdit(null)}
         />
+      ) : null}
+      {stockFor ? (
+        <StockModal storeId={props.storeId} product={stockFor} onClose={() => setStockFor(null)} />
+      ) : null}
+      {importing ? (
+        <ImportModal storeId={props.storeId} onClose={() => setImporting(false)} />
       ) : null}
       {rm ? (
         <Confirm
@@ -725,12 +776,46 @@ function ProductForm({
       // 400/409 carry errors[] naming the fields; show them next to the inputs, keep the drawer open
       const server = fieldErrors(err);
       const mapped: Record<string, string> = {};
-      for (const [k, v] of Object.entries(server)) mapped[FORM_FIELD[k] ?? k.split(/[.[]/)[0]!] ??= v;
+      for (const [k, v] of Object.entries(server))
+        mapped[FORM_FIELD[k] ?? k.split(/[.[]/)[0]!] ??= v;
       if (Object.keys(mapped).length) setErrors(mapped);
       else toast.error(describeError(err));
     } finally {
       setSaving(false);
     }
+  };
+  const tagsQ = useTags(store.id);
+  const [skuTaken, setSkuTaken] = useState(false);
+  useEffect(() => {
+    if (!apiEnabled() || !p.sku.trim()) return undefined;
+    const h = window.setTimeout(() => {
+      extrasApi
+        .skuAvailable(store.id, p.sku.trim(), product?.id || undefined)
+        .then((r) => setSkuTaken(!r.available))
+        .catch(() => setSkuTaken(false));
+    }, 400);
+    return () => window.clearTimeout(h);
+  }, [p.sku, product?.id, store.id]);
+  const [slugTaken, setSlugTaken] = useState(false);
+  useEffect(() => {
+    if (!apiEnabled() || !p.slug.trim()) {
+      setSlugTaken(false);
+      return undefined;
+    }
+    const h = window.setTimeout(() => {
+      extrasApi
+        .slugAvailable(store.id, p.slug.trim(), product?.id || undefined)
+        .then((r) => setSlugTaken(!r.available))
+        .catch(() => setSlugTaken(false));
+    }, 400);
+    return () => window.clearTimeout(h);
+  }, [p.slug, product?.id, store.id]);
+  const moveImage = (i: number, d: -1 | 1) => {
+    const j = i + d;
+    if (j < 0 || j >= p.images.length) return;
+    const next = [...p.images];
+    [next[i], next[j]] = [next[j]!, next[i]!];
+    set({ images: next });
   };
   const setVariant = (i: number, v: Variant) =>
     set({ variants: p.variants.map((x, j) => (j === i ? v : x)) });
@@ -801,7 +886,7 @@ function ProductForm({
             onChange={(e) => set({ stock: Number(e.target.value) })}
           />
         </F>
-        <F label="SKU" error={errors["sku"]}>
+        <F label="SKU" error={errors["sku"] ?? (skuTaken ? "This SKU is already used" : undefined)}>
           <input
             className="ad-input"
             value={p.sku}
@@ -809,8 +894,11 @@ function ProductForm({
           />
         </F>
       </div>
-      {errors["slug"] ? (
-        <F label="Slug" error={errors["slug"]}>
+      {errors["slug"] || apiEnabled() ? (
+        <F
+          label="Slug (web address, optional)"
+          error={errors["slug"] ?? (slugTaken ? "This slug is already used" : undefined)}
+        >
           <input
             className="ad-input"
             value={p.slug}
@@ -854,6 +942,28 @@ function ProductForm({
                 alt={`Image ${i + 1}`}
                 src={artUrl(img, store.design, 128)}
               />
+              {p.images.length > 1 ? (
+                <div style={{ display: "flex", justifyContent: "center", gap: 2 }}>
+                  <button
+                    type="button"
+                    className="ad-ic"
+                    aria-label={`Move image ${i + 1} earlier`}
+                    disabled={i === 0}
+                    onClick={() => moveImage(i, -1)}
+                  >
+                    <ArrowLeft size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    className="ad-ic"
+                    aria-label={`Move image ${i + 1} later`}
+                    disabled={i === p.images.length - 1}
+                    onClick={() => moveImage(i, 1)}
+                  >
+                    <ArrowRight size={12} />
+                  </button>
+                </div>
+              ) : null}
               {p.images.length > 1 ? (
                 <button
                   type="button"
@@ -982,6 +1092,7 @@ function ProductForm({
             style={{ width: 140 }}
             placeholder="Add a tag"
             aria-label="Add a tag"
+            list="product-tags"
             value={tag}
             onChange={(e) => setTag(e.target.value)}
             onKeyDown={(e) => {
@@ -994,6 +1105,11 @@ function ProductForm({
           />
         </div>
       </div>
+      <datalist id="product-tags">
+        {(tagsQ.data ?? []).map((x) => (
+          <option key={x} value={x} />
+        ))}
+      </datalist>
       <F label="SEO title">
         <input
           className="ad-input"

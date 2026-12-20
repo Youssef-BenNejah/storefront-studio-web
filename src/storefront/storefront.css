@@ -632,6 +632,17 @@
   padding: 6px;
 }
 @container sf (max-width: 760px) {
+  /* phones: touch targets of about 40 px */
+  .sf .sf-heart {
+    width: 40px;
+    height: 40px;
+  }
+  .sf .sf-crumbs button,
+  .sf .sf-footer button,
+  .sf .sf-footer a {
+    min-height: 36px;
+    padding-block: 8px;
+  }
   .sf-nav.desk {
     display: none;
   }

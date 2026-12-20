@@ -45,7 +45,13 @@ export interface Dashboard {
     currency: string;
   };
   series: SeriesPoint[];
-  topProducts: { productId: string; title: string; image: string | null; units: number; revenue: number }[];
+  topProducts: {
+    productId: string;
+    title: string;
+    image: string | null;
+    units: number;
+    revenue: number;
+  }[];
   lowStock: { id: string; title: string; sku: string; stock: number; image: string | null }[];
   pending: {
     id: string;
@@ -64,7 +70,8 @@ export interface CategorySales {
 
 export const adminKeys = {
   dashboard: (storeId: string, range: string) => ["admin", storeId, "dashboard", range] as const,
-  categorySales: (storeId: string, range: string) => ["admin", storeId, "category-sales", range] as const,
+  categorySales: (storeId: string, range: string) =>
+    ["admin", storeId, "category-sales", range] as const,
   notifications: (storeId: string) => ["admin", storeId, "notifications"] as const,
   search: (storeId: string, q: string) => ["admin", storeId, "search", q] as const,
   settings: (storeId: string) => ["admin", storeId, "settings"] as const,
@@ -77,7 +84,8 @@ export const adminKeys = {
 const base = (storeId: string) => `/stores/${encodeURIComponent(storeId)}`;
 
 export const dashboardApi = {
-  get: (storeId: string, range: RangeKey) => request<Dashboard>(`${base(storeId)}/dashboard?range=${range}`),
+  get: (storeId: string, range: RangeKey) =>
+    request<Dashboard>(`${base(storeId)}/dashboard?range=${range}`),
   categorySales: (storeId: string, range: RangeKey) =>
     request<CategorySales[]>(`${base(storeId)}/analytics/sales-by-category?range=${range}`),
   /** K-11, MANAGER and above. */
@@ -130,10 +138,13 @@ export interface NotificationList {
 
 export const notificationApi = {
   list: (storeId: string, unreadOnly = false) =>
-    request<NotificationList>(`${base(storeId)}/notifications?limit=20${unreadOnly ? "&unread=true" : ""}`),
+    request<NotificationList>(
+      `${base(storeId)}/notifications?limit=20${unreadOnly ? "&unread=true" : ""}`,
+    ),
   read: (storeId: string, id: string) =>
     request(`${base(storeId)}/notifications/${encodeURIComponent(id)}/read`, { method: "POST" }),
-  readAll: (storeId: string) => request(`${base(storeId)}/notifications/read-all`, { method: "POST" }),
+  readAll: (storeId: string) =>
+    request(`${base(storeId)}/notifications/read-all`, { method: "POST" }),
 };
 
 export function useNotifications(storeId: string) {
@@ -148,8 +159,14 @@ export function useNotifications(storeId: string) {
 export function useNotificationActions(storeId: string) {
   const client = useQueryClient();
   const done = () => client.invalidateQueries({ queryKey: adminKeys.notifications(storeId) });
-  const read = useMutation({ mutationFn: (id: string) => notificationApi.read(storeId, id), onSuccess: done });
-  const readAll = useMutation({ mutationFn: () => notificationApi.readAll(storeId), onSuccess: done });
+  const read = useMutation({
+    mutationFn: (id: string) => notificationApi.read(storeId, id),
+    onSuccess: done,
+  });
+  const readAll = useMutation({
+    mutationFn: () => notificationApi.readAll(storeId),
+    onSuccess: done,
+  });
   return { read, readAll };
 }
 
@@ -176,7 +193,10 @@ export function useNotificationStream(
         try {
           const res = await fetch(`${baseUrl}/api/v1${base(storeId)}/notifications/stream`, {
             credentials: "omit",
-            headers: { Accept: "text/event-stream", Authorization: `Bearer ${getAccessToken() ?? ""}` },
+            headers: {
+              Accept: "text/event-stream",
+              Authorization: `Bearer ${getAccessToken() ?? ""}`,
+            },
             signal: ctrl.signal,
           });
           if (res.status === 401) {
@@ -317,8 +337,15 @@ export const settingsApi = {
   commerce: (storeId: string, body: CommercePatch) =>
     request<ApiSettings>(`${base(storeId)}/settings/commerce`, { method: "PATCH", body }),
   pages: (storeId: string) => request<ApiPage[]>(`${base(storeId)}/settings/pages`),
-  savePage: (storeId: string, id: string, body: { title?: string; content?: string; visible?: boolean }) =>
-    request<ApiPage>(`${base(storeId)}/settings/pages/${encodeURIComponent(id)}`, { method: "PUT", body }),
+  savePage: (
+    storeId: string,
+    id: string,
+    body: { title?: string; content?: string; visible?: boolean },
+  ) =>
+    request<ApiPage>(`${base(storeId)}/settings/pages/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body,
+    }),
   order: (storeId: string, pages: string[]) =>
     request<ApiPage[]>(`${base(storeId)}/settings/pages`, { method: "PUT", body: { pages } }),
   /** F-04: identity (name, slogan, description, contact). */
@@ -386,14 +413,22 @@ export const teamApi = {
   invite: (storeId: string, email: string, role: Exclude<Role, "OWNER">) =>
     request<TeamMember>(`${base(storeId)}/team/invitations`, { body: { email, role } }),
   setRole: (storeId: string, id: string, role: Role) =>
-    request<TeamMember>(`${base(storeId)}/team/${encodeURIComponent(id)}`, { method: "PATCH", body: { role } }),
+    request<TeamMember>(`${base(storeId)}/team/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: { role },
+    }),
   remove: (storeId: string, id: string) =>
     request(`${base(storeId)}/team/${encodeURIComponent(id)}`, { method: "DELETE" }),
   resend: (storeId: string, id: string) =>
-    request(`${base(storeId)}/team/${encodeURIComponent(id)}/resend-invitation`, { method: "POST" }),
+    request(`${base(storeId)}/team/${encodeURIComponent(id)}/resend-invitation`, {
+      method: "POST",
+    }),
   security: (storeId: string) => request<SecurityView>(`${base(storeId)}/security`),
   requireTwoFactor: (storeId: string, required: boolean) =>
-    request<SecurityView>(`${base(storeId)}/security/two-factor-required`, { method: "PATCH", body: { required } }),
+    request<SecurityView>(`${base(storeId)}/security/two-factor-required`, {
+      method: "PATCH",
+      body: { required },
+    }),
   /** B-04 / B-05: the signed-in user's own invitations. */
   invitations: () => request<AccountInvitation[]>("/account/invitations"),
   accept: (token: string) =>

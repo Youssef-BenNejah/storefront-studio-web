@@ -31,7 +31,9 @@ export function ExportModal({ store, onClose }: { store: Store; onClose: () => v
         const job = await jobApi.get(started.jobId);
         const steps = job.steps ?? [];
         if (steps.length)
-          setProgress(`Building… ${steps.filter((s) => s.state === "done").length}/${steps.length}`);
+          setProgress(
+            `Building… ${steps.filter((s) => s.state === "done").length}/${steps.length}`,
+          );
         if (job.state === "done") break;
         if (job.state === "failed" || job.state === "cancelled")
           throw new Error(job.error?.message ?? "The export did not finish");
@@ -39,7 +41,8 @@ export function ExportModal({ store, onClose }: { store: Store; onClose: () => v
         await new Promise((r) => setTimeout(r, 500));
       }
       const view = await exportApi.get(store.id, started.exportId);
-      if (view.state !== "done" || !view.downloadUrl) throw new Error(view.error ?? "No file was produced");
+      if (view.state !== "done" || !view.downloadUrl)
+        throw new Error(view.error ?? "No file was produced");
       setProgress("Downloading…");
       const blob = await exportApi.download(view.downloadUrl);
       const r: ExportResult = {

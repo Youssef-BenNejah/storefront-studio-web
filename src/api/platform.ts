@@ -52,32 +52,65 @@ export interface AuditRow {
 }
 
 const k = ["platform"] as const;
-export const useAdminMetrics = () => useQuery({ queryKey: [...k, "metrics"], queryFn: () => request<AdminMetrics>("/admin/metrics"), retry: false });
+export const useAdminMetrics = () =>
+  useQuery({
+    queryKey: [...k, "metrics"],
+    queryFn: () => request<AdminMetrics>("/admin/metrics"),
+    retry: false,
+  });
 export const useAdminUsers = (q: string) =>
-  useQuery({ queryKey: [...k, "users", q], queryFn: () => request<PageOf<AdminUser>>(`/admin/users?pageSize=50&q=${encodeURIComponent(q)}`), retry: false });
+  useQuery({
+    queryKey: [...k, "users", q],
+    queryFn: () =>
+      request<PageOf<AdminUser>>(`/admin/users?pageSize=50&q=${encodeURIComponent(q)}`),
+    retry: false,
+  });
 export const useAdminStores = (q: string) =>
-  useQuery({ queryKey: [...k, "stores", q], queryFn: () => request<PageOf<AdminStore>>(`/admin/stores?pageSize=50&q=${encodeURIComponent(q)}`), retry: false });
+  useQuery({
+    queryKey: [...k, "stores", q],
+    queryFn: () =>
+      request<PageOf<AdminStore>>(`/admin/stores?pageSize=50&q=${encodeURIComponent(q)}`),
+    retry: false,
+  });
 export const useAdminAudit = () =>
-  useQuery({ queryKey: [...k, "audit"], queryFn: () => request<PageOf<AuditRow>>("/admin/audit-log?pageSize=50"), retry: false });
+  useQuery({
+    queryKey: [...k, "audit"],
+    queryFn: () => request<PageOf<AuditRow>>("/admin/audit-log?pageSize=50"),
+    retry: false,
+  });
 export const useFeatureFlags = () =>
-  useQuery({ queryKey: [...k, "flags"], queryFn: () => request<Record<string, boolean>>("/admin/feature-flags"), retry: false });
+  useQuery({
+    queryKey: [...k, "flags"],
+    queryFn: () => request<Record<string, boolean>>("/admin/feature-flags"),
+    retry: false,
+  });
 
 export function useAdminActions() {
   const qc = useQueryClient();
   const done = () => qc.invalidateQueries({ queryKey: k });
   return {
     patchUser: useMutation({
-      mutationFn: (v: { id: string; patch: Partial<{ enabled: boolean; locked: boolean; forcePasswordReset: boolean }> }) =>
-        request(`/admin/users/${v.id}`, { method: "PATCH", body: v.patch }),
+      mutationFn: (v: {
+        id: string;
+        patch: Partial<{ enabled: boolean; locked: boolean; forcePasswordReset: boolean }>;
+      }) => request(`/admin/users/${v.id}`, { method: "PATCH", body: v.patch }),
       onSuccess: done,
     }),
     suspend: useMutation({
-      mutationFn: (v: { id: string; reason: string }) => request(`/admin/stores/${v.id}/suspend`, { body: { reason: v.reason } }),
+      mutationFn: (v: { id: string; reason: string }) =>
+        request(`/admin/stores/${v.id}/suspend`, { body: { reason: v.reason } }),
       onSuccess: done,
     }),
-    unsuspend: useMutation({ mutationFn: (id: string) => request(`/admin/stores/${id}/unsuspend`, { body: {} }), onSuccess: done }),
+    unsuspend: useMutation({
+      mutationFn: (id: string) => request(`/admin/stores/${id}/unsuspend`, { body: {} }),
+      onSuccess: done,
+    }),
     flag: useMutation({
-      mutationFn: (v: { name: string; enabled: boolean }) => request(`/admin/feature-flags/${v.name}`, { method: "PATCH", body: { enabled: v.enabled } }),
+      mutationFn: (v: { name: string; enabled: boolean }) =>
+        request(`/admin/feature-flags/${v.name}`, {
+          method: "PATCH",
+          body: { enabled: v.enabled },
+        }),
       onSuccess: done,
     }),
   };
@@ -114,24 +147,50 @@ export interface RefOverride {
 export const REFERENCE_LISTS = ["palettes", "font-pairs", "business-types", "registrars"] as const;
 
 export const useAdminJobs = (state: string) =>
-  useQuery({ queryKey: [...k, "jobs", state], queryFn: () => request<PageOf<PlatformJob>>(`/admin/jobs?pageSize=50${state ? `&state=${state}` : ""}`), retry: false });
+  useQuery({
+    queryKey: [...k, "jobs", state],
+    queryFn: () =>
+      request<PageOf<PlatformJob>>(`/admin/jobs?pageSize=50${state ? `&state=${state}` : ""}`),
+    retry: false,
+  });
 export const useAdminDomains = (q: string) =>
-  useQuery({ queryKey: [...k, "domains", q], queryFn: () => request<PageOf<PlatformDomain>>(`/admin/domains?pageSize=50&q=${encodeURIComponent(q)}`), retry: false });
+  useQuery({
+    queryKey: [...k, "domains", q],
+    queryFn: () =>
+      request<PageOf<PlatformDomain>>(`/admin/domains?pageSize=50&q=${encodeURIComponent(q)}`),
+    retry: false,
+  });
 export const useOverrides = () =>
-  useQuery({ queryKey: [...k, "overrides"], queryFn: () => request<RefOverride[]>("/admin/reference-overrides"), retry: false });
+  useQuery({
+    queryKey: [...k, "overrides"],
+    queryFn: () => request<RefOverride[]>("/admin/reference-overrides"),
+    retry: false,
+  });
 
 export function usePlatformMore() {
   const qc = useQueryClient();
   const done = () => qc.invalidateQueries({ queryKey: k });
   return {
-    retryJob: useMutation({ mutationFn: (id: string) => request(`/admin/jobs/${id}/retry`, { body: {} }), onSuccess: done }),
+    retryJob: useMutation({
+      mutationFn: (id: string) => request(`/admin/jobs/${id}/retry`, { body: {} }),
+      onSuccess: done,
+    }),
     setOverride: useMutation({
-      mutationFn: (v: { list: string; itemId: string; value?: Record<string, unknown>; removed?: boolean }) =>
-        request(`/admin/reference/${v.list}/${encodeURIComponent(v.itemId)}`, { method: "PUT", body: { value: v.value ?? null, removed: Boolean(v.removed) } }),
+      mutationFn: (v: {
+        list: string;
+        itemId: string;
+        value?: Record<string, unknown>;
+        removed?: boolean;
+      }) =>
+        request(`/admin/reference/${v.list}/${encodeURIComponent(v.itemId)}`, {
+          method: "PUT",
+          body: { value: v.value ?? null, removed: Boolean(v.removed) },
+        }),
       onSuccess: done,
     }),
     clearOverride: useMutation({
-      mutationFn: (v: { list: string; itemId: string }) => request(`/admin/reference/${v.list}/${encodeURIComponent(v.itemId)}`, { method: "DELETE" }),
+      mutationFn: (v: { list: string; itemId: string }) =>
+        request(`/admin/reference/${v.list}/${encodeURIComponent(v.itemId)}`, { method: "DELETE" }),
       onSuccess: done,
     }),
   };
@@ -153,7 +212,10 @@ export function currentImpersonation(): Impersonation | null {
   }
 }
 export async function startImpersonation(storeId: string): Promise<Impersonation> {
-  const r = await request<{ accessToken: string; expiresAt: string }>(`/admin/stores/${storeId}/impersonate`, { body: {} });
+  const r = await request<{ accessToken: string; expiresAt: string }>(
+    `/admin/stores/${storeId}/impersonate`,
+    { body: {} },
+  );
   const imp = { storeId, expiresAt: new Date(r.expiresAt).getTime() };
   setAccessToken(r.accessToken);
   sessionStorage.setItem(IMP_KEY, JSON.stringify(imp));

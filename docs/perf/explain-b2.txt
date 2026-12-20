@@ -1,0 +1,7 @@
+featured p1                  examined 24 keys 28 returned 24 ms 3 SORT_MERGE products_listing_id
+featured p1000               examined 24024 keys 24028 returned 24 ms 601 SORT_MERGE products_listing_id
+price low                    examined 24 keys 28 returned 24 ms 4 SORT_MERGE products_listing_price_asc
+price high                   examined 24 keys 28 returned 24 ms 2 SORT_MERGE products_listing_price_desc
+rated                        examined 24 keys 28 returned 24 ms 2 SORT_MERGE products_listing_rating
+new                          examined 24 keys 28 returned 24 ms 2 SORT_MERGE products_listing_id
+low+minPrice                 examined 24 keys 28 returned 24 ms 4 SORT_MERGE products_listing_price_asc

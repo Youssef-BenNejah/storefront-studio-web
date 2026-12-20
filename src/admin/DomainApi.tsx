@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { useQuery } from "@tanstack/react-query";
 import { describeError } from "@/api/client";
 import { domainApi, domainKeys, useDomainActions, useDomainStatus } from "@/api/provisioning";
+import { DomainPurchaseCard } from "./Extras";
 import { F, PageHead, Pill, Skeleton, type PageProps } from "./shared";
 
 /** The Domain page on the API (H-04..H-11): status, DNS records, verify, certificate, change, detach, redirects. */
@@ -48,6 +49,9 @@ export function ApiDomainPage({ storeId }: PageProps) {
   return (
     <div className="ad-page">
       <PageHead title="Domain" sub="Where customers find your store." />
+      {d.mode === "bought-through-platform" && d.name ? (
+        <DomainPurchaseCard storeId={storeId} domain={d.name} />
+      ) : null}
       <div className="ad-card" style={{ display: "grid", gap: 14 }}>
         <div
           style={{
@@ -93,20 +97,26 @@ export function ApiDomainPage({ storeId }: PageProps) {
           </div>
         </div>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <Pill kind={d.dnsStatus === "verified" ? "ok" : d.dnsStatus === "failed" ? "bad" : "warn"}>
+          <Pill
+            kind={d.dnsStatus === "verified" ? "ok" : d.dnsStatus === "failed" ? "bad" : "warn"}
+          >
             {d.dnsStatus === "verified" ? <CheckCircle2 size={12} /> : null}DNS {d.dnsStatus}
           </Pill>
           <Pill kind={d.sslStatus === "issued" ? "ok" : d.sslStatus === "failed" ? "bad" : "warn"}>
             SSL {d.sslStatus}
           </Pill>
-          {d.verifiedAt ? <Pill kind="ok">verified {new Date(d.verifiedAt).toLocaleString()}</Pill> : null}
+          {d.verifiedAt ? (
+            <Pill kind="ok">verified {new Date(d.verifiedAt).toLocaleString()}</Pill>
+          ) : null}
         </div>
         <div style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
           <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
             <input
               type="checkbox"
               checked={d.redirects.wwwToApex}
-              onChange={(e) => act.redirects.mutate({ wwwToApex: e.target.checked }, { onError: fail })}
+              onChange={(e) =>
+                act.redirects.mutate({ wwwToApex: e.target.checked }, { onError: fail })
+              }
             />
             www → apex redirect
           </label>
@@ -149,7 +159,9 @@ export function ApiDomainPage({ storeId }: PageProps) {
                     <code>{r.value}</code>
                   </td>
                   <td>
-                    <Pill kind={r.status === "ok" || r.status === "verified" ? "ok" : "warn"}>{r.status}</Pill>
+                    <Pill kind={r.status === "ok" || r.status === "verified" ? "ok" : "warn"}>
+                      {r.status}
+                    </Pill>
                   </td>
                   <td style={{ textAlign: "end" }}>
                     <button
@@ -177,7 +189,11 @@ export function ApiDomainPage({ storeId }: PageProps) {
             disabled={health.isFetching}
             onClick={() => void health.refetch()}
           >
-            {health.isFetching ? <Loader2 size={14} className="animate-spin" /> : <RefreshCcw size={14} />}
+            {health.isFetching ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              <RefreshCcw size={14} />
+            )}
             Run health check
           </button>
         </div>

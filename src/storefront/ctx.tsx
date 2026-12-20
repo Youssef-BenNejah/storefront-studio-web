@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+import { platformApi } from "@/api/platformExtras";
 import {
   createContext,
   useCallback,
@@ -50,14 +52,23 @@ export function artUrl(art: ArtDescriptor, design: DesignConfig, size = 520): st
   }
   return hit;
 }
-export function heroUrl(store: Store, seed: number, mode: 0 | 1 | 2 = 0): string {
+/** The real product photo behind a hero or editorial slot, when the catalogue has enough of them. */
+export function heroPhoto(
+  store: Store,
+  seed: number,
+  mode: 0 | 1 | 2 = 0,
+): ArtDescriptor | undefined {
   const real = store.catalog.products.filter((p) => p.status === "active" && p.images[0]?.src);
   if (real.length >= 3) {
     // Real product photography for the hero and editorial slots, spread over the catalog.
     const hit = real[(seed * 5 + mode * 3) % real.length];
-    const src = hit?.images[0]?.src;
-    if (src) return src;
+    if (hit?.images[0]?.src) return hit.images[0];
   }
+  return undefined;
+}
+export function heroUrl(store: Store, seed: number, mode: 0 | 1 | 2 = 0): string {
+  const photo = heroPhoto(store, seed, mode);
+  if (photo?.src) return photo.src;
   const d = store.design.palette;
   const sets: [string, string, string][] = [
     [d.text, d.primary, d.surfaceAlt],
@@ -162,7 +173,24 @@ export function SfProvider({
   live?: { onOrderPlaced?: () => void } | undefined;
   children: ReactNode;
 }) {
-  const t = useMemo(() => buildStrings(store.identity.language), [store.identity.language]);
+  // T-04: wording the owner changed (API mode only); unknown keys are ignored, the built-in text stays the default
+  const overrides = useQuery({
+    queryKey: ["public", store.id, "strings", store.identity.language],
+    queryFn: () => platformApi.strings(store.id, store.identity.language),
+    enabled: Boolean(live),
+    staleTime: 60_000,
+    retry: false,
+  });
+  const overrideMap = overrides.data?.strings;
+  const t = useMemo(() => {
+    const base = buildStrings(store.identity.language);
+    if (!overrideMap) return base;
+    const merged: Record<string, unknown> = { ...base };
+    for (const [k, v] of Object.entries(overrideMap)) {
+      if (typeof merged[k] === "string" && v.trim()) merged[k] = v;
+    }
+    return merged as unknown as typeof base;
+  }, [store.identity.language, overrideMap]);
   const cart = useStudioStore((s) => s.carts[store.id]) ?? EMPTY;
   const localWishlist = useStudioStore((s) => s.wishlists[store.id]) ?? EMPTY_IDS;
   const setCartLocal = useStudioStore((s) => s.setCart);
@@ -284,10 +312,14 @@ export function SfProvider({
   useEffect(() => {
     if (!isLive || !interactive) return;
     const slug = path.match(/^products?\/([^/?]+)/)?.[1];
-    const prod = slug ? store.catalog.products.find((p) => p.slug === slug || p.id === slug) : undefined;
+    const prod = slug
+      ? store.catalog.products.find((p) => p.slug === slug || p.id === slug)
+      : undefined;
     track(store.id, [
       { type: "page_view", path: `/${path}`.slice(0, 200) },
-      ...(prod ? [{ type: "product_view" as const, path: `/${path}`.slice(0, 200), productId: prod.id }] : []),
+      ...(prod
+        ? [{ type: "product_view" as const, path: `/${path}`.slice(0, 200), productId: prod.id }]
+        : []),
     ]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLive, interactive, store.id, path]);
@@ -385,7 +417,7 @@ export function SfProvider({
       if (store.design.components.cart === "drawer" || store.design.components.cart === "modal")
         setCartOpen(true);
     },
-    [cart, setCartStore, store.id, store.design.components.cart, t.added, toast],
+    [cart, setCartStore, store.id, store.design.components.cart, t.added, toast, isLive],
   );
   const setQty = useCallback(
     (index: number, quantity: number) =>

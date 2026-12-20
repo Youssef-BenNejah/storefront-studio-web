@@ -1,3 +1,4 @@
+import { platformApi } from "@/api/platformExtras";
 import { useQuery } from "@tanstack/react-query";
 import { shopperApi } from "@/api/shopper";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -18,11 +19,23 @@ import { ApiError, toEpochMs } from "@/api/client";
 import { describeCheckoutError, publicApi, type PublicOrder } from "@/api/storefront";
 import { artUrl, heroUrl, useSf } from "./ctx";
 import { ProductCard, ProductGrid, ProductImg, Price, Stars, WishButton } from "./cards";
+import { HeroImg, Img, SIZES_HALF } from "./Img";
 import { FaqList, NewsletterForm, SecHead } from "./sections";
 import { navLabels, story, testimonials } from "./content";
 import { l3 } from "./strings";
 import { LiveAccount, LiveReviews, ShareButton, StockAlert } from "./Engagement";
 import { engagementApi, shopperMessage } from "@/api/shopper";
+import {
+  useAvailability,
+  storeExtraApi,
+  useCheckoutConfig,
+  useProductDetail,
+  usePublicPage,
+  useRecentlyViewed,
+  useRelated,
+  useServerSearchResults,
+  useShippingQuote,
+} from "@/api/storeExtras";
 
 const parse = (path: string) => {
   const [pathname = "", query = ""] = path.split("?");
@@ -67,7 +80,7 @@ function Empty({ title, text, action }: { title: string; text?: string; action?:
 
 /* ---------- Collection ---------- */
 export function CollectionPage({ slug, query }: { slug: string; query: URLSearchParams }) {
-  const { store, t, products, money } = useSf();
+  const { store, t, products, money, live } = useSf();
   const seed = store.design.seed;
   const filterMode = (["side", "top", "drawer"] as const)[seed % 3]!;
   const pageMode = (["pages", "more", "infinite"] as const)[Math.floor(seed / 3) % 3]!;
@@ -83,6 +96,7 @@ export function CollectionPage({ slug, query }: { slug: string; query: URLSearch
     setPage(1);
   }, [cat?.id]);
   const q = query.get("q")?.toLowerCase() ?? "";
+  const serverHits = useServerSearchResults(store.id, q, Boolean(live) && q.length > 0);
   const top = Math.max(1, ...products.map((p) => Math.ceil(p.price)));
   const options = useMemo(() => {
     const set = new Set<string>();
@@ -95,7 +109,10 @@ export function CollectionPage({ slug, query }: { slug: string; query: URLSearch
         (!catFilter || p.categoryId === catFilter) &&
         p.price <= maxPrice &&
         (!opt || p.variants.some((v) => v.options.includes(opt))) &&
-        (!q || `${p.title} ${p.tags.join(" ")}`.toLowerCase().includes(q)),
+        (!q ||
+          (serverHits.data
+            ? serverHits.data.items.some((h) => h.id === p.id)
+            : `${p.title} ${p.tags.join(" ")}`.toLowerCase().includes(q))),
     );
     if (sort === "low") out = [...out].sort((a, b) => a.price - b.price);
     if (sort === "high") out = [...out].sort((a, b) => b.price - a.price);
@@ -411,7 +428,8 @@ export function VariantPicker({
 }
 
 export function ProductPage({ slug }: { slug: string }) {
-  const { store, t, products, go, addToCart, pushRecent, recent, money, setCartOpen, live } = useSf();
+  const { store, t, products, go, addToCart, pushRecent, recent, money, setCartOpen, live } =
+    useSf();
   const product = store.catalog.products.find((p) => p.slug === slug);
   const [sel, setSel] = useState<Record<string, string>>({});
   const [qty, setQty] = useState(1);
@@ -422,32 +440,64 @@ export function ProductPage({ slug }: { slug: string }) {
     setSel({});
     setQty(1);
     setImg(0);
+    // keyed on the product id on purpose: reset the picker only when another product opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [product?.id]);
+  const isLive = Boolean(live);
+  const detailQ = useProductDetail(store.id, product?.slug, isLive);
+  const relatedQ = useRelated(store.id, product?.slug, isLive);
+  const availQ = useAvailability(store.id, product?.slug, sel, isLive);
+  const recentIds = recent.filter((id) => id !== product?.id).slice(0, 4);
+  const recentQ = useRecentlyViewed(store.id, recentIds, isLive);
   if (!product || product.status !== "active") return <NotFound />;
   const seed = store.design.seed;
   const gallery = (["left", "bottom", "stacked", "slider"] as const)[seed % 4]!;
   const pickerStyle = Math.floor(seed / 7) % 3;
   const cat = store.catalog.categories.find((c) => c.id === product.categoryId);
-  const related = products
-    .filter((p) => p.id !== product.id && p.categoryId === product.categoryId)
-    .concat(products.filter((p) => p.id !== product.id && p.categoryId !== product.categoryId))
-    .slice(0, 4);
-  const seen = recent
-    .filter((id) => id !== product.id)
-    .map((id) => products.find((p) => p.id === id))
-    .filter((p): p is Product => Boolean(p))
-    .slice(0, 4);
+  const byServer = (hits?: { id: string }[]) =>
+    (hits ?? []).map((h) => products.find((p) => p.id === h.id)).filter((p): p is Product => !!p);
+  const serverRelated = byServer(relatedQ.data);
+  const related = serverRelated.length
+    ? serverRelated
+    : products
+        .filter((p) => p.id !== product.id && p.categoryId === product.categoryId)
+        .concat(products.filter((p) => p.id !== product.id && p.categoryId !== product.categoryId))
+        .slice(0, 4);
+  const serverSeen = byServer(recentQ.data);
+  const seen = serverSeen.length
+    ? serverSeen
+    : recent
+        .filter((id) => id !== product.id)
+        .map((id) => products.find((p) => p.id === id))
+        .filter((p): p is Product => Boolean(p))
+        .slice(0, 4);
+  const avail = availQ.data;
+  const jsonLd = detailQ.data?.jsonLd;
+  const maxQty = avail ? Math.max(1, avail.maxQuantity) : product.stock || 1;
   const reviews = testimonials(store.identity.language, store.identity.name).slice(0, 4);
-  const stockText = product.stock === 0 ? t.outStock : product.stock < 8 ? t.lowStock : t.inStock;
+  const stockText = avail
+    ? avail.stockState === "out-of-stock" || !avail.available
+      ? t.outStock
+      : avail.stockState === "low-stock"
+        ? t.lowStock
+        : t.inStock
+    : product.stock === 0
+      ? t.outStock
+      : product.stock < 8
+        ? t.lowStock
+        : t.inStock;
   const add = () => addToCart(product, qty, sel);
   const big = (
     <div
       className="sf-img"
       style={{ aspectRatio: store.design.surface.imageShape === "circle" ? "1" : undefined }}
     >
-      <img
-        src={artUrl(product.images[img] ?? product.images[0]!, store.design, 760)}
+      <Img
+        art={product.images[img] ?? product.images[0]!}
         alt={product.title}
+        size={760}
+        sizes={SIZES_HALF}
+        priority
       />
     </div>
   );
@@ -462,13 +512,18 @@ export function ProductPage({ slug }: { slug: string }) {
           aria-pressed={n === img}
           onClick={() => setImg(n)}
         >
-          <img src={artUrl(a, store.design, 160)} alt="" />
+          <Img art={a} size={160} sizes="96px" />
         </button>
       ))}
     </div>
   );
   return (
     <div className="sf-wrap sf-page">
+      {jsonLd ? (
+        <script type="application/ld+json">
+          {JSON.stringify(jsonLd).replace(/</g, "\\u003c")}
+        </script>
+      ) : null}
       <Crumbs
         items={[
           { label: t.shop, path: "collections/all" },
@@ -481,7 +536,13 @@ export function ProductPage({ slug }: { slug: string }) {
           <div className="sf-stack">
             {product.images.map((a, n) => (
               <div key={n} className="sf-img">
-                <img src={artUrl(a, store.design, 760)} alt={`${product.title} ${n + 1}`} />
+                <Img
+                  art={a}
+                  size={760}
+                  sizes={SIZES_HALF}
+                  alt={`${product.title} ${n + 1}`}
+                  priority={n === 0}
+                />
               </div>
             ))}
           </div>
@@ -557,7 +618,7 @@ export function ProductPage({ slug }: { slug: string }) {
               <button
                 type="button"
                 aria-label="+"
-                onClick={() => setQty(Math.min(product.stock || 1, qty + 1))}
+                onClick={() => setQty(Math.min(maxQty, qty + 1))}
               >
                 <Plus size={16} />
               </button>
@@ -791,7 +852,7 @@ export function CartBody({ compact = false }: { compact?: boolean }) {
         return (
           <div key={`${line.productId}-${index}`} className="sf-line">
             <div className="sf-free-img">
-              <img src={artUrl(p.images[0]!, store.design, 160)} alt={p.title} />
+              <Img art={p.images[0]!} size={160} sizes="96px" alt={p.title} />
             </div>
             <div style={{ display: "grid", gap: 4 }}>
               <button
@@ -862,7 +923,11 @@ export function CartBody({ compact = false }: { compact?: boolean }) {
           value={code}
           onChange={(e) => setCode(e.target.value)}
         />
-        <button type="button" className="sf-btn sf-btn-alt" onClick={() => code && applyCoupon(code)}>
+        <button
+          type="button"
+          className="sf-btn sf-btn-alt"
+          onClick={() => code && applyCoupon(code)}
+        >
           {t.apply}
         </button>
       </div>
@@ -925,6 +990,8 @@ export function CheckoutPage() {
   const { store, t, cart, totals, money, placeOrder, submitOrder, live, go, account } = useSf();
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  const checkoutCfg = useCheckoutConfig(store.id, Boolean(live));
+  const quote = useShippingQuote(store.id, store.identity.country, totals.subtotal, Boolean(live));
   const methods = store.settings.paymentMethods.length
     ? store.settings.paymentMethods
     : ["Cash on delivery"];
@@ -954,7 +1021,12 @@ export function CheckoutPage() {
   useEffect(() => {
     if (!me.data) return;
     const p = me.data;
-    setForm((f) => ({ ...f, name: f.name || p.name, email: f.email || p.email, phone: f.phone || (p.phone ?? "") }));
+    setForm((f) => ({
+      ...f,
+      name: f.name || p.name,
+      email: f.email || p.email,
+      phone: f.phone || (p.phone ?? ""),
+    }));
   }, [me.data]);
   const prefilled = useRef(false);
   const fromBook = (a: NonNullable<typeof book.data>[number]) =>
@@ -970,7 +1042,18 @@ export function CheckoutPage() {
     if (prefilled.current || !book.data?.length) return;
     prefilled.current = true;
     const a = book.data.find((x) => x.default) ?? book.data[0]!;
-    setForm((f) => (f.address || f.city ? f : { ...f, name: f.name || a.name, phone: f.phone || (a.phone ?? ""), address: a.address, city: a.city, postalCode: a.postalCode ?? "" }));
+    setForm((f) =>
+      f.address || f.city
+        ? f
+        : {
+            ...f,
+            name: f.name || a.name,
+            phone: f.phone || (a.phone ?? ""),
+            address: a.address,
+            city: a.city,
+            postalCode: a.postalCode ?? "",
+          },
+    );
   }, [book.data]);
   const three = store.settings.checkoutStyle === "three-step";
   const schema = z.object({
@@ -1104,10 +1187,22 @@ export function CheckoutPage() {
             checked={form.delivery === id}
             onChange={() => set("delivery", id)}
           />
-          <span style={{ flex: 1 }}>{label}</span>
+          <span style={{ flex: 1 }}>
+            {label}
+            {quote.data?.find((q) => q.id === id)?.eta ? (
+              <small className="sf-muted" style={{ display: "block" }}>
+                {quote.data.find((q) => q.id === id)?.eta}
+              </small>
+            ) : null}
+          </span>
           <strong>{price}</strong>
         </label>
       ))}
+      {checkoutCfg.data?.freeShippingOver ? (
+        <small className="sf-muted">
+          {t.standardShip}: {t.free} ≥ {money(checkoutCfg.data.freeShippingOver)}
+        </small>
+      ) : null}
     </div>
   );
   const pay = (
@@ -1175,17 +1270,19 @@ export function CheckoutPage() {
   );
 }
 
-export function OrderPage({ id }: { id: string }) {
+export function OrderPage({ id, query = "" }: { id: string; query?: string }) {
   const { store, live } = useSf();
-  if (live) return <LiveOrderPage number={id} />;
+  if (live) return <LiveOrderPage number={id} query={query} />;
   const order = store.orders.find((o) => o.id === id);
   if (!order) return <NotFound />;
   return <OrderView order={order} />;
 }
 
 /** API mode: T-31. The e-mail used at checkout proves the order is yours; the checkout keeps it for this tab. */
-function LiveOrderPage({ number }: { number: string }) {
+function LiveOrderPage({ number, query }: { number: string; query: string }) {
   const { store, t, go } = useSf();
+  // T-32: the e-mailed link carries a signed ?token=, which opens the order without asking for the e-mail
+  const linkToken = new URLSearchParams(query).get("token");
   const lang = store.identity.language;
   const key = `sf-order-${store.id}-${number}`;
   const remembered = (() => {
@@ -1199,16 +1296,18 @@ function LiveOrderPage({ number }: { number: string }) {
   const [draft, setDraft] = useState("");
   const [order, setOrder] = useState<PublicOrder | null>(null);
   const [state, setState] = useState<"idle" | "loading" | "missing" | "error">(
-    remembered ? "loading" : "idle",
+    remembered || linkToken ? "loading" : "idle",
   );
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   useEffect(() => {
-    if (!email) return;
+    if (!email && !linkToken) return;
     let stale = false;
     setState("loading");
-    publicApi
-      .order(store.id, number, email)
+    (linkToken
+      ? (platformApi.orderByToken(store.id, linkToken) as unknown as Promise<PublicOrder>)
+      : publicApi.order(store.id, number, email)
+    )
       .then((o) => {
         if (stale) return;
         setOrder(o);
@@ -1220,7 +1319,23 @@ function LiveOrderPage({ number }: { number: string }) {
     return () => {
       stale = true;
     };
-  }, [email, number, store.id]);
+  }, [email, number, store.id, linkToken]);
+  // T-34: only a demo-mode server answers; anywhere else the route 404s and the panel stays hidden
+  const [demoPay, setDemoPay] = useState(false);
+  const orderId = order?.orderId;
+  const needsPay = order?.paymentMethod === "Card" && order.paymentStatus === "pending";
+  useEffect(() => {
+    setDemoPay(false);
+    if (!orderId || !needsPay) return;
+    let stale = false;
+    storeExtraApi
+      .paymentIntent(store.id, orderId)
+      .then(() => !stale && setDemoPay(true))
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [orderId, needsPay, store.id]);
   if (!order) {
     return (
       <div className="sf-wrap sf-page">
@@ -1327,6 +1442,40 @@ function LiveOrderPage({ number }: { number: string }) {
               {note}
             </p>
           ) : null}
+          {demoPay ? (
+            <div className="sf-panel" style={{ display: "grid", gap: 8 }}>
+              <strong>Demo payment</strong>
+              <span className="sf-muted">
+                This store runs in demo mode: pick the outcome of a simulated card payment.
+              </span>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {(["paid", "failed"] as const).map((o) => (
+                  <button
+                    key={o}
+                    type="button"
+                    className="sf-btn sf-btn-alt"
+                    disabled={busy}
+                    onClick={() => {
+                      setBusy(true);
+                      storeExtraApi
+                        .paymentSimulate(store.id, order.orderId, o)
+                        .then((fresh) => {
+                          // the server answers with the refreshed order; a magic-link visit has no e-mail to re-fetch with
+                          setOrder(fresh);
+                          setNote(
+                            o === "paid" ? "Payment received." : "Payment failed. Try again.",
+                          );
+                        })
+                        .catch((err: unknown) => setNote(describeCheckoutError(err)))
+                        .finally(() => setBusy(false));
+                    }}
+                  >
+                    {o === "paid" ? "Simulate successful payment" : "Simulate failed payment"}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
           {order.cancellable ? (
             <button
               type="button"
@@ -1335,7 +1484,7 @@ function LiveOrderPage({ number }: { number: string }) {
               onClick={() => {
                 setBusy(true);
                 publicApi
-                  .cancel(store.id, number, email)
+                  .cancel(store.id, number, email || order.email)
                   .then((o) => {
                     setOrder(o);
                     setNote(
@@ -1584,6 +1733,12 @@ export function StaticPage({ id }: { id: string }) {
   const [sent, setSent] = useState(false);
   const [form, setForm] = useState({ name: "", email: "", message: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // T-03: the policy pages are stored by the server; the local text is only the fallback
+  const policy = usePublicPage(
+    store.id,
+    id,
+    Boolean(live) && ["shipping", "returns", "privacy", "terms"].includes(id),
+  );
   if (!store.settings.pages.map((p) => p.toLowerCase()).includes(id)) return <NotFound />;
   const title = labels[id as keyof typeof labels] ?? id;
   const s = story(store);
@@ -1610,7 +1765,9 @@ export function StaticPage({ id }: { id: string }) {
               };
               if (!live) return done();
               // T-52: the hidden field is the honeypot; a person never fills it
-              const hp = (e.currentTarget.elements.namedItem("website") as HTMLInputElement | null)?.value ?? "";
+              const hp =
+                (e.currentTarget.elements.namedItem("website") as HTMLInputElement | null)?.value ??
+                "";
               engagementApi
                 .contact(store.id, { ...form, name: form.name.trim(), honeypot: hp })
                 .then(done)
@@ -1682,11 +1839,11 @@ export function StaticPage({ id }: { id: string }) {
           ))}
         </div>
         <div className="sf-img" style={{ aspectRatio: "16 / 9" }}>
-          <img src={heroUrl(store, 5, 1)} alt="" />
+          <HeroImg seed={5} mode={1} />
         </div>
       </>
     );
-  else body = <p>{store.settings.legal[id] ?? t.detailsText}</p>;
+  else body = <p>{policy.data?.body ?? store.settings.legal[id] ?? t.detailsText}</p>;
   return (
     <div className="sf-wrap sf-page">
       <Crumbs items={[{ label: title }]} />

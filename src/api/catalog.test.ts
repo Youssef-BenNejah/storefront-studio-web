@@ -22,7 +22,10 @@ const wire: ApiProduct = {
   sku: "SKU-1",
   categoryId: "c1",
   images: [
-    { art: { kind: "fashion", variant: 2, view: 1, colors: ["#aa0000", "#00aa00", "#0000aa"] }, position: 0 },
+    {
+      art: { kind: "fashion", variant: 2, view: 1, colors: ["#aa0000", "#00aa00", "#0000aa"] },
+      position: 0,
+    },
     { assetId: "a1", url: "http://localhost:8090/media/a1.webp", alt: "Front", position: 1 },
   ],
   tags: ["new"],
@@ -41,10 +44,18 @@ describe("catalog mappers", () => {
   it("maps a product and its images to what the UI holds", () => {
     const p = productFromApi(wire, fallback);
     expect(p.description).toBe("");
-    expect(p.images[0]).toMatchObject({ kind: "fashion", variant: 2, colors: ["#aa0000", "#00aa00", "#0000aa"] });
+    expect(p.images[0]).toMatchObject({
+      kind: "fashion",
+      variant: 2,
+      colors: ["#aa0000", "#00aa00", "#0000aa"],
+    });
     expect(p.images[0]?.src).toBeUndefined();
     // an uploaded photo has no art of its own: it borrows the store's, keeps its url and asset id
-    expect(p.images[1]).toMatchObject({ src: "http://localhost:8090/media/a1.webp", assetId: "a1", alt: "Front" });
+    expect(p.images[1]).toMatchObject({
+      src: "http://localhost:8090/media/a1.webp",
+      assetId: "a1",
+      alt: "Front",
+    });
     expect(p.images[1]?.kind).toBe("fashion");
   });
 
@@ -67,7 +78,21 @@ describe("catalog mappers", () => {
 
   it("keeps the photo url of catalog art that has no asset", () => {
     const p = productFromApi(
-      { ...wire, images: [{ art: { kind: "fashion", variant: 0, view: 0, colors: ["#1", "#2", "#3"], src: "https://cdn.example/x.jpg" }, position: 0 }] },
+      {
+        ...wire,
+        images: [
+          {
+            art: {
+              kind: "fashion",
+              variant: 0,
+              view: 0,
+              colors: ["#1", "#2", "#3"],
+              src: "https://cdn.example/x.jpg",
+            },
+            position: 0,
+          },
+        ],
+      },
       fallback,
     );
     const body = productToRequest(p) as { images: { art: { src?: string } }[] };
@@ -81,17 +106,41 @@ describe("catalog mappers", () => {
 
   it("maps discounts both ways (shipping carries no value, usageLimit 0 stays unlimited)", () => {
     const d = discountFromApi({
-      id: "d1", code: "FREE", type: "shipping", value: 0, minimum: 0,
-      expiresAt: "2030-01-01T00:00:00Z", usageLimit: 0, used: 2, active: true, expired: false,
+      id: "d1",
+      code: "FREE",
+      type: "shipping",
+      value: 0,
+      minimum: 0,
+      expiresAt: "2030-01-01T00:00:00Z",
+      usageLimit: 0,
+      used: 2,
+      active: true,
+      expired: false,
     });
     expect(d.expiresAt).toBe(Date.parse("2030-01-01T00:00:00Z"));
     const req = discountToRequest({ ...d, code: "free", value: 9 });
-    expect(req).toMatchObject({ code: "FREE", value: 0, usageLimit: 0, expiresAt: "2030-01-01T00:00:00.000Z" });
+    expect(req).toMatchObject({
+      code: "FREE",
+      value: 0,
+      usageLimit: 0,
+      expiresAt: "2030-01-01T00:00:00.000Z",
+    });
   });
 
   it("carries visibility and product counts of a category", () => {
     const c = categoryFromApi(
-      { id: "c1", name: "Shirts", slug: "shirts", description: null, art: null, imageAssetId: null, imageUrl: null, position: 0, visible: false, productCount: 4 },
+      {
+        id: "c1",
+        name: "Shirts",
+        slug: "shirts",
+        description: null,
+        art: null,
+        imageAssetId: null,
+        imageUrl: null,
+        position: 0,
+        visible: false,
+        productCount: 4,
+      },
       fallback,
     );
     expect(c).toMatchObject({ visible: false, productCount: 4, description: "" });

@@ -1,0 +1,16 @@
+11:50:54 audit-mongo cpu=1.12% mem=948.4MiB / 7.716GiB store-redis cpu=0.40% mem=52.09MiB / 7.716GiB 
+11:51:07 audit-mongo cpu=12.58% mem=948.8MiB / 7.716GiB store-redis cpu=1.10% mem=42.9MiB / 7.716GiB 
+11:51:20 audit-mongo cpu=23.94% mem=949.1MiB / 7.716GiB store-redis cpu=1.48% mem=38.73MiB / 7.716GiB 
+11:51:32 audit-mongo cpu=30.47% mem=949.2MiB / 7.716GiB store-redis cpu=1.78% mem=34.6MiB / 7.716GiB 
+11:51:45 audit-mongo cpu=33.47% mem=949.2MiB / 7.716GiB store-redis cpu=2.03% mem=32.02MiB / 7.716GiB 
+11:51:58 audit-mongo cpu=37.74% mem=949.1MiB / 7.716GiB store-redis cpu=2.30% mem=32.12MiB / 7.716GiB 
+11:52:10 audit-mongo cpu=42.07% mem=947.8MiB / 7.716GiB store-redis cpu=2.57% mem=31.94MiB / 7.716GiB 
+11:52:23 audit-mongo cpu=54.27% mem=947.6MiB / 7.716GiB store-redis cpu=2.95% mem=32.23MiB / 7.716GiB 
+11:52:36 audit-mongo cpu=89.54% mem=947.4MiB / 7.716GiB store-redis cpu=10.20% mem=32MiB / 7.716GiB 
+11:52:48 audit-mongo cpu=62.42% mem=946.4MiB / 7.716GiB store-redis cpu=3.18% mem=31.48MiB / 7.716GiB 
+11:53:01 audit-mongo cpu=73.53% mem=944.7MiB / 7.716GiB store-redis cpu=3.65% mem=31.04MiB / 7.716GiB 
+11:53:14 audit-mongo cpu=71.40% mem=945.5MiB / 7.716GiB store-redis cpu=2.96% mem=30.18MiB / 7.716GiB 
+11:53:26 audit-mongo cpu=91.25% mem=945.7MiB / 7.716GiB store-redis cpu=5.14% mem=30.3MiB / 7.716GiB 
+11:53:38 audit-mongo cpu=68.09% mem=945.8MiB / 7.716GiB store-redis cpu=3.37% mem=29.91MiB / 7.716GiB 
+11:53:51 audit-mongo cpu=32.57% mem=944.7MiB / 7.716GiB store-redis cpu=1.79% mem=30.03MiB / 7.716GiB 
+11:54:03 audit-mongo cpu=6.28% mem=943.8MiB / 7.716GiB store-redis cpu=0.68% mem=29.8MiB / 7.716GiB 

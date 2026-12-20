@@ -1,0 +1,15 @@
+{"ns":"auditdb.products","op":"query","plan":"IXSCAN { storeId: 1, slug: 1 }","n":134,"avgMs":28,"maxMs":245,"docsExamined":96,"returned":96}
+{"ns":"auditdb.products","op":"query","plan":"IXSCAN { _id: 1 }","n":130,"avgMs":66,"maxMs":247,"docsExamined":5124,"returned":97}
+{"ns":"auditdb.orders","op":"command","plan":"IXSCAN { storeId: 1, status: 1, placedAt: -1 }","n":127,"avgMs":29,"maxMs":142,"docsExamined":263,"returned":23}
+{"ns":"auditdb.products","op":"getmore","plan":"IXSCAN { _id: 1 }","n":65,"avgMs":38,"maxMs":133,"docsExamined":1899,"returned":1899}
+{"ns":"auditdb.categories","op":"query","plan":"IXSCAN { storeId: 1, position: 1 }","n":46,"avgMs":28,"maxMs":101,"docsExamined":5,"returned":5}
+{"ns":"auditdb.stores","op":"query","plan":"IXSCAN { slug: 1 }","n":40,"avgMs":40,"maxMs":102,"docsExamined":1,"returned":1}
+{"ns":"auditdb.idempotency_keys","op":"insert","n":27,"avgMs":246,"maxMs":546,"docsExamined":0,"returned":0}
+{"ns":"auditdb.idempotency_keys","op":"query","plan":"IXSCAN { userId: 1, scope: 1, key: 1 }","n":13,"avgMs":54,"maxMs":81,"docsExamined":1,"returned":1}
+{"ns":"auditdb.idempotency_keys","op":"remove","plan":"IDHACK","n":11,"avgMs":409,"maxMs":545,"docsExamined":1,"returned":0}
+{"ns":"auditdb.products","op":"update","plan":"IXSCAN { _id: 1 }","n":8,"avgMs":54,"maxMs":78,"docsExamined":1,"returned":0}
+{"ns":"auditdb.store_designs","op":"query","plan":"IXSCAN { storeId: 1, version: -1 }","n":6,"avgMs":25,"maxMs":33,"docsExamined":1,"returned":1}
+{"ns":"auditdb.idempotency_keys","op":"update","plan":"IXSCAN { userId: 1, scope: 1, key: 1 }","n":5,"avgMs":45,"maxMs":70,"docsExamined":1,"returned":0}
+{"ns":"auditdb.orders","op":"command","plan":"IXSCAN { storeId: 1, placedAt: -1 }","n":3,"avgMs":39,"maxMs":61,"docsExamined":25,"returned":2}
+{"ns":"auditdb.customers","op":"update","plan":"IDHACK","n":1,"avgMs":132,"maxMs":132,"docsExamined":1,"returned":0}
+total slow ops 622

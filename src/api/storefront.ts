@@ -51,6 +51,11 @@ interface PublicImage {
   url: string | null;
   art: ApiImage["art"];
   alt: string | null;
+  width?: number | null;
+  height?: number | null;
+  srcset?: string | null;
+  placeholder?: string | null;
+  dominant?: string | null;
 }
 
 export interface PublicProduct {
@@ -203,7 +208,7 @@ const toProduct = (p: PublicProduct, fallback: Product["images"][number]): Produ
   categoryId: p.categoryId ?? "",
   // a product may have no photo yet: the store's generated art stands in, the page never breaks
   images: p.images.length
-    ? p.images.map((i, n) => imageFromApi({ url: i.url, art: i.art, alt: i.alt, position: n }, fallback))
+    ? p.images.map((i, n) => imageFromApi({ ...i, position: n }, fallback))
     : [fallback],
   tags: p.tags ?? [],
   rating: p.rating,

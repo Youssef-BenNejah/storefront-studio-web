@@ -1,6 +1,5 @@
 import type { ArtDescriptor, BusinessType, Category, Language, Product } from "@/types/store";
 import { mulberry32 } from "@/lib/random/seeded";
-import realCatalogJson from "./realCatalog.json";
 
 export type LocalText = Record<Language, string>;
 const t = (en: string, fr: string, ar: string): LocalText => ({ en, fr, ar });
@@ -574,7 +573,19 @@ interface RealGroup {
   name: LocalText;
   items: RealItem[];
 }
-const realCatalog = realCatalogJson as unknown as Partial<Record<BusinessType, RealGroup[]>>;
+/**
+ * The real-photo catalog (140 KB) is not part of the main bundle. In API mode the server owns it
+ * (`GET /reference/catalog-seed`); only the offline mode loads this file, on demand, before it builds a store.
+ * Until it is loaded the generic seeds below are used.
+ */
+let realCatalog: Partial<Record<BusinessType, RealGroup[]>> = {};
+let realCatalogLoad: Promise<void> | null = null;
+export function loadRealCatalog(): Promise<void> {
+  realCatalogLoad ??= import("./realCatalog.json").then((m) => {
+    realCatalog = m.default as unknown as Partial<Record<BusinessType, RealGroup[]>>;
+  });
+  return realCatalogLoad;
+}
 
 function variantsFor(type: BusinessType, language: Language) {
   return type === "fashion"

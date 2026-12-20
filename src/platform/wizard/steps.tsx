@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Apple,
   BookOpen,
@@ -26,11 +26,18 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import type { BusinessType, Currency, Language } from "@/types/store";
-import { useBusinessTypes, useFontPairs } from "@/api/reference";
+import {
+  useBusinessTypes,
+  useCountries,
+  useCurrencies,
+  useFontPairs,
+  useRegistrars,
+} from "@/api/reference";
 import { ApiError, apiEnabled, describeError } from "@/api/client";
 import { storeApi } from "@/api/stores";
+import { extrasApi } from "@/api/extras";
 import { clampSlogan, createDefaultDesign, type WizardData } from "@/lib/data/defaults";
-import { countries, currencies, domainSuggestions, registrars } from "@/lib/data/countries";
+import { domainSuggestions } from "@/lib/data/countries";
 import { dnsRecords, validateDomain } from "@/lib/domain/validators";
 import { generatePassword, passwordStrength } from "@/lib/auth/password";
 import { logoIcons, monogramFonts, processLogoFile } from "@/lib/art/logos";
@@ -68,6 +75,8 @@ const typeIcon: Record<BusinessType, ReactNode> = {
 
 /* ---------- 1. Identity ---------- */
 export function IdentityStep({ data, setData, errors }: StepProps) {
+  const countries = useCountries();
+  const currencies = useCurrencies();
   const businessTypeList = useBusinessTypes();
   const id = data.identity;
   const [q, setQ] = useState(id.country);
@@ -109,6 +118,7 @@ export function IdentityStep({ data, setData, errors }: StepProps) {
           aria-invalid={Boolean(errors["name"])}
           onChange={(e) => patch({ name: e.target.value })}
         />
+        <NameAvailability name={id.name} />
       </Field>
       <Field
         label="Slogan (optional)"
@@ -498,6 +508,39 @@ export function LogoStep({
   );
 }
 
+/** F-02: asks the server whether the address made from the name is free (API mode only). */
+function NameAvailability({ name }: { name: string }) {
+  const [state, setState] = useState<{ available: boolean; suggestions: string[] } | null>(null);
+  const slug = name
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  useEffect(() => {
+    setState(null);
+    if (!apiEnabled() || slug.length < 3) return;
+    let live = true;
+    const h = window.setTimeout(() => {
+      extrasApi
+        .storeSlugAvailable(slug)
+        .then((r) => live && setState(r))
+        .catch(() => undefined);
+    }, 400);
+    return () => {
+      live = false;
+      window.clearTimeout(h);
+    };
+  }, [slug]);
+  if (!state) return null;
+  return (
+    <small className="muted" role="status" style={{ display: "block", marginTop: 4 }}>
+      {state.available
+        ? `The address “${slug}” is free.`
+        : `“${slug}” is taken${state.suggestions.length ? `. Try: ${state.suggestions.slice(0, 3).join(", ")}` : "."}`}
+    </small>
+  );
+}
+
 /* ---------- 3. Domain ---------- */
 type Check = { state: "idle" | "checking" | "ok" | "warn" | "bad"; message: string };
 export function DomainStep({
@@ -513,6 +556,7 @@ export function DomainStep({
   const [shown, setShown] = useState(false);
   const [buying, setBuying] = useState<{ tld: string; price: number } | null>(null);
   const [paying, setPaying] = useState(false);
+  const registrars = useRegistrars();
   const registrar = registrars.find((r) => r.id === d.registrar) ?? registrars[0]!;
   const patch = (p: Partial<WizardData["domain"]>) =>
     setData((x) => ({ ...x, domain: { ...x.domain, ...p } }));

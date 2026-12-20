@@ -69,12 +69,17 @@ export const designAdminApi = {
   history: (storeId: string) => request<HistoryEntry[]>(`${base(storeId)}/history`),
   /** Q-06 */
   version: (storeId: string, version: number) =>
-    request<{ version: number; state: string; config: DesignConfig }>(`${base(storeId)}/history/${version}`),
+    request<{ version: number; state: string; config: DesignConfig }>(
+      `${base(storeId)}/history/${version}`,
+    ),
   /** Q-07: copies an old version into the draft; `publish` also puts it live. */
   restore: (storeId: string, version: number, publish = false) =>
-    request<DesignState>(`${base(storeId)}/history/${version}/restore${publish ? "?publish=true" : ""}`, {
-      body: {},
-    }),
+    request<DesignState>(
+      `${base(storeId)}/history/${version}/restore${publish ? "?publish=true" : ""}`,
+      {
+        body: {},
+      },
+    ),
   /** E-07: a one-hour link that shows the draft on the public storefront. */
   previewToken: (storeId: string) =>
     request<PreviewToken>("/design/preview-token", { body: { storeId } }),

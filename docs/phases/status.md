@@ -2,7 +2,7 @@
 
 | Phase | Backend | Postman | Frontend on API | Browser-verified | Delivered |
 | --- | --- | --- | --- | --- | --- |
-| 0 Foundation + auth | - | - | - | - | - |
+| 0 Foundation + auth | done (register, login, refresh, logout, reset, change password, sessions, 2FA; covered by `AuthControllerTest`/`AuthServiceTest` + Phase 0 Postman folder) | green | sign in / sign up / reset / verify, session survives reload | done (login re-verified in the 2026-12-19 audit) | approved |
 | 1 Stores + reference | done (93 unit + 19 IT) | 29 requests / 48 assertions green | wizard, drafts, My stores | done | approved |
 | 2 Catalog admin | done (107 unit + 37 IT, `verify` green) | 241 requests / 371 assertions green | Products, Categories, Customers, Discounts | done (1280px + 375px, B gets 404) | approved |
 | 3 Storefront + orders | done (136 unit + 46 IT incl. 29 pricing-parity cases, `verify` green) | 92 requests / 156 assertions green | Storefront (catalogue, cart pricing, coupons, checkout, order page), Orders admin | done (1280px + 375px, B gets 404, over-stock refused) | **delivered, approved** |

@@ -131,7 +131,12 @@ export function storeFromApi(view: ApiStore, passwordHash = ""): Store {
     } as StoreSettings,
     productCount: nearestCount(view.counts.products),
   };
-  const built = buildStore(draft, view.id, passwordHash, view.status === "live" ? "live" : "provisioning");
+  const built = buildStore(
+    draft,
+    view.id,
+    passwordHash,
+    view.status === "live" ? "live" : "provisioning",
+  );
   return {
     ...built,
     createdAt: toEpochMs(view.createdAt) ?? built.createdAt,
@@ -145,7 +150,11 @@ export const storeApi = {
   /** F-03. */
   get: (id: string) => request<ApiStore>(`/stores/${encodeURIComponent(id)}`),
   /** F-01. Reuse the same key to retry the same attempt. */
-  create: (data: WizardData, idempotencyKey: string, passwordMode: "generate" | "own" = "generate") =>
+  create: (
+    data: WizardData,
+    idempotencyKey: string,
+    passwordMode: "generate" | "own" = "generate",
+  ) =>
     request<CreatedStore>("/stores", {
       body: toCreateRequest(data, passwordMode),
       idempotencyKey,

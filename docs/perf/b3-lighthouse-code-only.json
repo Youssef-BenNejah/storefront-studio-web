@@ -1,0 +1,94 @@
+{
+  "at": "2026-12-20T12:06:01.823Z",
+  "store": "perf-100",
+  "results": {
+    "home": {
+      "runs": [
+        {
+          "score": 44,
+          "fcp": 1748,
+          "lcp": 9482,
+          "cls": 0.026,
+          "tbt": 979,
+          "jsKB": 262,
+          "transferKB": 475,
+          "requests": 71
+        },
+        {
+          "score": 46,
+          "fcp": 1774,
+          "lcp": 9341,
+          "cls": 0.026,
+          "tbt": 853,
+          "jsKB": 262,
+          "transferKB": 475,
+          "requests": 71
+        },
+        {
+          "score": 47,
+          "fcp": 1728,
+          "lcp": 9345,
+          "cls": 0.026,
+          "tbt": 786,
+          "jsKB": 262,
+          "transferKB": 475,
+          "requests": 71
+        }
+      ],
+      "median": {
+        "score": 46,
+        "fcp": 1748,
+        "lcp": 9345,
+        "cls": 0.026,
+        "tbt": 853,
+        "jsKB": 262,
+        "transferKB": 475,
+        "requests": 71
+      }
+    },
+    "product": {
+      "runs": [
+        {
+          "score": 49,
+          "fcp": 1782,
+          "lcp": 9199,
+          "cls": 0.001,
+          "tbt": 685,
+          "jsKB": 262,
+          "transferKB": 617,
+          "requests": 80
+        },
+        {
+          "score": 49,
+          "fcp": 1725,
+          "lcp": 9059,
+          "cls": 0.001,
+          "tbt": 675,
+          "jsKB": 262,
+          "transferKB": 617,
+          "requests": 80
+        },
+        {
+          "score": 49,
+          "fcp": 1707,
+          "lcp": 9074,
+          "cls": 0.001,
+          "tbt": 681,
+          "jsKB": 262,
+          "transferKB": 617,
+          "requests": 80
+        }
+      ],
+      "median": {
+        "score": 49,
+        "fcp": 1725,
+        "lcp": 9074,
+        "cls": 0.001,
+        "tbt": 681,
+        "jsKB": 262,
+        "transferKB": 617,
+        "requests": 80
+      }
+    }
+  }
+}

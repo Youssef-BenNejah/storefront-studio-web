@@ -33,3 +33,6 @@ dist-ssr
 
 # Netlify
 .netlify/
+e2e/.auth/
+test-results/
+playwright-report/

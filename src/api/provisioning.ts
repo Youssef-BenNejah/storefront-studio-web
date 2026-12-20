@@ -304,9 +304,13 @@ export const successApi = {
     request<{ sentTo: string[] }>(`/stores/${sid(storeId)}/credentials/email`, { body: {} }),
   /** I-11. */
   shareLink: (storeId: string) =>
-    request<{ url: string; shortUrl?: string; title: string; description: string; ogImage: string }>(
-      `/stores/${sid(storeId)}/share-link`,
-    ),
+    request<{
+      url: string;
+      shortUrl?: string;
+      title: string;
+      description: string;
+      ogImage: string;
+    }>(`/stores/${sid(storeId)}/share-link`),
 };
 
 export const exportApi = {
