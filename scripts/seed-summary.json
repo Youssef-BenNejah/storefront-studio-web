@@ -1,0 +1,69 @@
+{
+  "generatedAt": "2026-12-20T12:16:14.354Z",
+  "stores": [
+    {
+      "slug": "ridge-outdoor",
+      "id": "6b27c57e39a2fdb5425228ea",
+      "orderCount": 48,
+      "byStatus": {
+        "delivered": 22,
+        "confirmed": 5,
+        "shipped": 11,
+        "pending": 6,
+        "cancelled": 4
+      },
+      "revenueExcludingCancelled": 7982.75,
+      "top3ByUnits": [
+        {
+          "title": "Baseball Glove",
+          "qty": 22
+        },
+        {
+          "title": "Puma Future Rider Trainers",
+          "qty": 16
+        },
+        {
+          "title": "Sports Sneakers Off White & Red",
+          "qty": 16
+        }
+      ],
+      "lowStockCount": 5,
+      "pending": 6,
+      "distinctCustomers": 10,
+      "oldest": "2026-10-24T09:10:33.148Z",
+      "newest": "2026-12-20T04:10:33.148Z"
+    },
+    {
+      "slug": "bonbon-pip",
+      "id": "6b27c57e39a2fdb5425228ce",
+      "orderCount": 48,
+      "byStatus": {
+        "shipped": 15,
+        "confirmed": 7,
+        "cancelled": 7,
+        "delivered": 13,
+        "pending": 6
+      },
+      "revenueExcludingCancelled": 4987.72,
+      "top3ByUnits": [
+        {
+          "title": "Jigsaw puzzle · Heritage",
+          "qty": 14
+        },
+        {
+          "title": "Jigsaw puzzle · Studio",
+          "qty": 13
+        },
+        {
+          "title": "Flying kite · Heritage",
+          "qty": 12
+        }
+      ],
+      "lowStockCount": 5,
+      "pending": 6,
+      "distinctCustomers": 10,
+      "oldest": "2026-10-24T09:10:43.981Z",
+      "newest": "2026-12-20T04:10:43.981Z"
+    }
+  ]
+}
