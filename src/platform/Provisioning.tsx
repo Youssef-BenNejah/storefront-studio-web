@@ -1,3 +1,4 @@
+import { Lottie, PageLoader } from "@/components/lottie/Lottie";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -290,11 +291,12 @@ function LocalProvisioning({ id }: { id: string }) {
     })();
   }, [hydrated, store, id, navigate, updateStore]);
 
-  if (!hydrated) return <div className="pv grid place-items-center">Loading…</div>;
+  if (!hydrated) return <PageLoader className="pv" />;
   if (!store)
     return (
       <div className="pv grid place-items-center text-center px-6">
         <div className="grid gap-4 justify-items-center">
+          <Lottie name="not-found" width={280} />
           <h1 className="display-font text-3xl">We couldn’t find this store</h1>
           <Link to="/create" className="button button-secondary button-md">
             Start over
@@ -659,12 +661,12 @@ function ApiProvisioning({ id }: { id: string }) {
     }
   };
 
-  if (!hydrated || (!store && !missing))
-    return <div className="pv grid place-items-center">Loading…</div>;
+  if (!hydrated || (!store && !missing)) return <PageLoader className="pv" />;
   if (!store)
     return (
       <div className="pv grid place-items-center text-center px-6">
         <div className="grid gap-4 justify-items-center">
+          <Lottie name="not-found" width={280} />
           <h1 className="display-font text-3xl">We couldn’t find this store</h1>
           <Link to="/create" className="button button-secondary button-md">
             Start over

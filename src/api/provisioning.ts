@@ -162,6 +162,11 @@ export interface DomainStatus {
   sslIssuedAt?: string | null;
   redirects: { wwwToApex: boolean; httpToHttps: boolean };
   purchased?: boolean;
+  /** Served over HTTPS on its own domain: a real DNS check and a real certificate. */
+  live?: boolean;
+  /** What the last check found, in words. */
+  detail?: string | null;
+  checkedAt?: string | null;
   jobId?: string;
 }
 
@@ -230,8 +235,9 @@ export function useDomainStatus(storeId: string, poll = false) {
     enabled: apiEnabled() && !!storeId,
     refetchInterval: (query) => {
       const d = query.state.data;
-      const busy = d && (d.dnsStatus === "propagating" || d.sslStatus === "issuing");
-      return poll || busy ? 2_000 : false;
+      if (poll) return 2_000;
+      // the server keeps checking a domain that is not connected yet, which can take hours
+      return d && (d.dnsStatus !== "verified" || d.sslStatus !== "issued") ? 20_000 : false;
     },
   });
 }

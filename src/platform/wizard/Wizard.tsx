@@ -1,7 +1,19 @@
 import { DraftHistory } from "./DraftHistory";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, Eye, Redo2, Save, Undo2, X } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Eye,
+  Maximize2,
+  Minimize2,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Redo2,
+  Save,
+  Undo2,
+  X,
+} from "lucide-react";
 import { nanoid } from "nanoid";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -16,7 +28,9 @@ import { useCatalogSeed } from "@/api/reference";
 import { loadRealCatalog } from "@/lib/data/catalogs";
 import { useHydrated } from "@/store/useHydrated";
 import { hashPassword, generatePassword } from "@/lib/auth/password";
+import { withAvailableMode } from "@/lib/domain/buying";
 import { validateDomain } from "@/lib/domain/validators";
+import { acceptedPayments } from "@/lib/data/payments";
 import { computeUniqueness, mostSimilar } from "@/lib/uniqueness/compute";
 import { surprise, type SurpriseScope } from "@/lib/random/surprise";
 import { monogramSvg, wordmarkPng } from "@/lib/art/logos";
@@ -52,7 +66,7 @@ const STEPS = [
 const SUBTITLES = [
   "Tell us who you are. Your business type pre-fills a tailored design and catalog.",
   "Upload a logo or generate one that follows your palette.",
-  "Connect the domain you bought. DNS and HTTPS are handled for you.",
+  "Connect the domain you bought: two DNS records, and HTTPS is handled for you.",
   "Pick a palette with built-in accessibility checks.",
   "Choose a font pairing and fine-tune it.",
   "Choose a personality, then adjust every detail.",
@@ -228,6 +242,11 @@ function WizardInner({
   const { data, set, undo, redo, canUndo, canRedo } = useWizardHistory({
     ...initial,
     identity: { ...initial.identity, slogan: clampSlogan(initial.identity.slogan) },
+    domain: withAvailableMode(initial.domain),
+    settings: {
+      ...initial.settings,
+      paymentMethods: acceptedPayments(initial.settings.paymentMethods),
+    },
     admin: {
       ...initial.admin,
       password:
@@ -252,6 +271,16 @@ function WizardInner({
   const [confirmed, setConfirmed] = useState(false);
   const [creating, setCreating] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  /** The preview fills the window; the form stays beside it so every change shows at once. */
+  const [full, setFull] = useState(false);
+  const [showForm, setShowForm] = useState(true);
+  const formRef = useRef<HTMLDivElement>(null);
+  const openFull = () => {
+    setPreviewOpen(false);
+    // a phone has room for one of the two: start with the preview
+    setShowForm(window.matchMedia("(min-width: 1001px)").matches);
+    setFull(true);
+  };
   const [device, setDevice] = useState<Device>("desktop");
   const [focus, setFocus] = useState<{ id: SectionId; n: number } | null>(null);
   const baseRef = useRef<DesignConfig | null>(null);
@@ -345,7 +374,10 @@ function WizardInner({
         if (e.shiftKey) redo();
         else undo();
       }
-      if (e.key === "Escape") setPreviewOpen(false);
+      if (e.key === "Escape") {
+        setPreviewOpen(false);
+        setFull(false);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -424,6 +456,7 @@ function WizardInner({
     setStep(n);
     setSeen((s) => Math.max(s, n));
     window.scrollTo({ top: 0, behavior: "smooth" });
+    formRef.current?.scrollTo({ top: 0 });
   };
 
   const runSurprise = (scope: SurpriseScope, seed?: number) => {
@@ -558,6 +591,8 @@ function WizardInner({
             store={previewStore}
             device={device}
             setDevice={setDevice}
+            onFull={openFull}
+            showPreview={!full}
           />
         );
     }
@@ -578,7 +613,7 @@ function WizardInner({
 
   const last = step === STEPS.length - 1;
   return (
-    <div className="wz" onKeyDown={onKeyDown}>
+    <div className="wz" data-full={full} data-form={showForm} onKeyDown={onKeyDown}>
       <header className="wz-top">
         <div className="container-studio" style={{ width: "min(100% - 32px, 1500px)" }}>
           <div className="wz-top-row">
@@ -662,9 +697,16 @@ function WizardInner({
 
       <main
         className="container-studio wz-main"
-        style={{ width: "min(100% - 32px, 1500px)", gridTemplateColumns: last ? "1fr" : undefined }}
+        style={
+          full
+            ? { width: "100%", maxWidth: "none" }
+            : {
+                width: "min(100% - 32px, 1500px)",
+                gridTemplateColumns: last ? "1fr" : undefined,
+              }
+        }
       >
-        <div className="wz-form">
+        <div className="wz-form" ref={formRef}>
           <div key={step} className="wz-slide" style={{ display: "grid", gap: 22 }}>
             <div style={{ display: "grid", gap: 8 }}>
               <span className="eyebrow muted">
@@ -704,7 +746,7 @@ function WizardInner({
             {stepBody()}
           </div>
         </div>
-        {!last ? (
+        {!last || full ? (
           <aside className="wz-preview" data-open={previewOpen} aria-label="Live preview">
             <LivePreview
               store={previewStore}
@@ -712,6 +754,7 @@ function WizardInner({
               setDevice={setDevice}
               focus={focus}
               onClose={() => setPreviewOpen(false)}
+              onFull={full ? undefined : openFull}
             />
           </aside>
         ) : null}
@@ -731,14 +774,48 @@ function WizardInner({
             <ArrowLeft size={16} />
             <span className="wz-lbl">Back</span>
           </button>
-          <button
-            type="button"
-            className="button button-outline button-md wz-prev-toggle"
-            onClick={() => setPreviewOpen(!previewOpen)}
-          >
-            <Eye size={16} />
-            Preview
-          </button>
+          {full ? (
+            <div style={{ display: "flex", gap: 8 }}>
+              <button
+                type="button"
+                className="button button-outline button-md"
+                aria-label={showForm ? "Hide form" : "Show form"}
+                onClick={() => setShowForm(!showForm)}
+              >
+                {showForm ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
+                <span className="wz-lbl">{showForm ? "Hide form" : "Show form"}</span>
+              </button>
+              <button
+                type="button"
+                className="button button-outline button-md"
+                aria-label="Exit full screen"
+                onClick={() => setFull(false)}
+              >
+                <Minimize2 size={16} />
+                <span className="wz-lbl">Exit full screen</span>
+              </button>
+            </div>
+          ) : (
+            <div style={{ display: "flex", gap: 8 }}>
+              <button
+                type="button"
+                className="button button-outline button-md wz-prev-toggle"
+                onClick={() => setPreviewOpen(!previewOpen)}
+              >
+                <Eye size={16} />
+                Preview
+              </button>
+              <button
+                type="button"
+                className="button button-outline button-md"
+                aria-label="Full screen preview"
+                onClick={openFull}
+              >
+                <Maximize2 size={16} />
+                <span className="wz-lbl">Full screen preview</span>
+              </button>
+            </div>
+          )}
           {last ? (
             <button
               type="button"
@@ -771,12 +848,14 @@ function LivePreview({
   setDevice,
   focus,
   onClose,
+  onFull,
 }: {
   store: ReturnType<typeof buildStore>;
   device: Device;
   setDevice: (d: Device) => void;
   focus: { id: SectionId; n: number } | null;
   onClose: () => void;
+  onFull: (() => void) | undefined;
 }) {
   const wrap = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -795,6 +874,7 @@ function LivePreview({
         height="100%"
         device={device}
         onDevice={setDevice}
+        {...(onFull ? { onFull } : {})}
       >
         <StorefrontPreview store={store} key={store.identity.language} />
       </BrowserFrame>
@@ -845,6 +925,8 @@ function Review({
   store,
   device,
   setDevice,
+  onFull,
+  showPreview,
 }: {
   data: WizardData;
   design: DesignConfig;
@@ -854,6 +936,9 @@ function Review({
   store: ReturnType<typeof buildStore>;
   device: Device;
   setDevice: (d: Device) => void;
+  onFull: () => void;
+  /** Off in full screen, where the preview is already beside the review. */
+  showPreview: boolean;
 }) {
   const p = design.palette;
   const known = useKnownStores();
@@ -900,8 +985,9 @@ function Review({
             </div>
           </div>
           <span className="muted" style={{ fontSize: 13 }}>
-            {data.identity.businessType} · {data.identity.language.toUpperCase()} ·{" "}
-            {data.identity.currency} · {data.identity.country}
+            {data.identity.businessTypeLabel || data.identity.businessType} ·{" "}
+            {data.identity.language.toUpperCase()} · {data.identity.currency} ·{" "}
+            {data.identity.country}
           </span>
         </Block>
         <Block title="Domain" step={2} goTo={goTo}>
@@ -965,18 +1051,21 @@ function Review({
           </span>
         </Block>
       </div>
-      <div style={{ height: "min(70vh, 640px)" }}>
-        <BrowserFrame
-          domain={data.domain.name}
-          title={data.identity.name}
-          favicon={data.identity.logoDataUrl}
-          height="100%"
-          device={device}
-          onDevice={setDevice}
-        >
-          <StorefrontPreview store={store} key={`final-${store.identity.language}`} />
-        </BrowserFrame>
-      </div>
+      {showPreview ? (
+        <div style={{ height: "min(70vh, 640px)" }}>
+          <BrowserFrame
+            domain={data.domain.name}
+            title={data.identity.name}
+            favicon={data.identity.logoDataUrl}
+            height="100%"
+            device={device}
+            onDevice={setDevice}
+            onFull={onFull}
+          >
+            <StorefrontPreview store={store} key={`final-${store.identity.language}`} />
+          </BrowserFrame>
+        </div>
+      ) : null}
       <label
         className="ui-panel"
         style={{ display: "flex", gap: 12, alignItems: "center", cursor: "pointer" }}

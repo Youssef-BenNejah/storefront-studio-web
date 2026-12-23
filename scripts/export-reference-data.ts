@@ -215,12 +215,12 @@ write(
 
 // C-10 payment methods, C-11 static pages, C-14 blocked domains
 write("payment-methods.json", [
-  { id: "Card", label: "Card", online: true },
-  { id: "Cash on delivery", label: "Cash on delivery", online: false },
-  { id: "PayPal", label: "PayPal", online: true },
-  { id: "Bank transfer", label: "Bank transfer", online: false },
-  { id: "Apple Pay", label: "Apple Pay", online: true },
-  { id: "D17", label: "D17", online: true },
+  { id: "Card", label: "Card", online: true, enabled: false },
+  { id: "Cash on delivery", label: "Cash on delivery", online: false, enabled: true },
+  { id: "PayPal", label: "PayPal", online: true, enabled: false },
+  { id: "Bank transfer", label: "Bank transfer", online: false, enabled: false },
+  { id: "Apple Pay", label: "Apple Pay", online: true, enabled: false },
+  { id: "D17", label: "D17", online: true, enabled: false },
 ]);
 write("static-pages.json", ["about", "contact", "shipping", "returns", "privacy", "terms", "faq"].map((id) => ({
   id,

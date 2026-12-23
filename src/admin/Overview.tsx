@@ -1,3 +1,4 @@
+import { ErrorLottie } from "@/components/lottie/Lottie";
 import { useMemo, useState } from "react";
 import {
   Area,
@@ -84,6 +85,7 @@ function ApiOverview({ store, storeId, go }: PageProps) {
     return (
       <div className="ad-page">
         <div className="ad-empty">
+          <ErrorLottie />
           <b style={{ fontSize: 18, color: "var(--ad-text)" }}>Could not load the overview</b>
           <span>{describeError(dash.error)}</span>
           <button type="button" className="ad-btn primary" onClick={() => void dash.refetch()}>
@@ -368,7 +370,7 @@ function OverviewView({
         <div className="ad-card">
           <h3>Sales by category</h3>
           {data.cats.length === 0 ? (
-            <Empty title="No sales yet" text="Orders in this range will show here." />
+            <Empty art={null} title="No sales yet" text="Orders in this range will show here." />
           ) : (
             <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
               <div style={{ height: 180, width: 180 }}>
@@ -422,7 +424,7 @@ function OverviewView({
         <div className="ad-card">
           <h3>Top products</h3>
           {data.top.length === 0 ? (
-            <Empty title="No sales yet" text="Your best sellers will appear here." />
+            <Empty art={null} title="No sales yet" text="Your best sellers will appear here." />
           ) : (
             <div style={{ display: "grid", gap: 8 }}>
               {data.top.map((t) => (

@@ -491,12 +491,15 @@ FE: wizard Domain step (validator + registrar help + DNS records table), Admin �
 | H-03 | `POST /stores/{storeId}/domain/purchase` | member:OWNER | Domain purchase through the platform. **Simulated payment**: returns `402`/`paymentRequired` unless a payment provider is configured; in demo mode records a fake order. FE: the "Demo payment" dialog in `steps.tsx` |
 | H-04 | `GET /stores/{storeId}/domain` | member:SUPPORT+ | `{ name, mode, registrar, dnsStatus, sslStatus, records[{type,host,value,ttl,status}], verifiedAt, sslIssuedAt, redirects{wwwToApex, httpToHttps} }` |
 | H-05 | `PUT /stores/{storeId}/domain` | member:OWNER | Change/connect a domain `{ name, mode, registrar }` → resets `dnsStatus: pending`, `sslStatus: pending`, starts `dns-verify` job. `409 DOMAIN_TAKEN` |
-| H-06 | `GET /stores/{storeId}/domain/records` | member:MANAGER+ | The DNS records the owner must add (today `dnsRecords` constant: `A @ → 76.76.21.21`, `CNAME www → cname.storefront-studio.app`) plus a TXT ownership token |
+| H-06 | `GET /stores/{storeId}/domain/records` | member:MANAGER+ | The two DNS records the owner must add: `A @` and `A www`, both the server's address (`SERVER_IP`; a placeholder until it is set). `GET /domains/dns-records` (user) returns the same two before a store exists, with `configured` |
 | H-07 | `POST /stores/{storeId}/domain/verify` | member:OWNER | Trigger a DNS check now → `202 { jobId }` or `200 { dnsStatus }`. States: `pending → propagating → verified` |
 | H-08 | `POST /stores/{storeId}/domain/ssl` | member:OWNER | Request certificate (ACME). Allowed only after DNS verified. → job; `sslStatus: pending → issued` |
 | H-09 | `DELETE /stores/{storeId}/domain` | member:OWNER | Detach custom domain; store falls back to the platform URL |
-| H-10 | `PATCH /stores/{storeId}/domain/redirects` | member:OWNER | `{ wwwToApex, httpToHttps }` |
+| H-10 | `PATCH /stores/{storeId}/domain/redirects` | member:OWNER | `{ wwwToApex, httpToHttps }`. Stored only: on the production server Caddy always redirects both |
 | H-11 | `GET /stores/{storeId}/domain/health` | member:MANAGER+ | `{ dns: ok, tls: { valid, expiresAt, issuer }, http: { status, ms } }` (the "health" provisioning step, re-runnable from the Domain page) |
+| H-12 | `GET /public/domains/allowed?domain=` | Caddy only | `200` when a certificate may be ordered for the host (domain or `www.` of a store), else `404`. Not reachable from outside |
+
+> **Client domains (exists):** with `SERVER_IP` set, DNS and certificates are real. A sweep checks unconnected domains every two minutes, so a store goes live before its DNS is ready and connects by itself. H-04 adds `live`, `detail` and `checkedAt`. Without `SERVER_IP`, dev and demo keep the simulation. Install guide: `backend/deploy/README.md`.
 
 ### I. Success screen, credentials and export
 
@@ -1016,6 +1019,8 @@ Polling/streaming: orders list `refetchInterval: 30_000` (or SSE `S-04`), provis
 | Variable | Where | Notes |
 | --- | --- | --- |
 | `VITE_API_BASE_URL` | frontend | e.g. `http://localhost:8080` (dev), empty with Netlify proxy |
+| `VITE_STUDIO_HOST` | frontend | the studio's own host; any other host shows the store connected to it. Unset = off |
+| `SERVER_IP`, `EDGE_HOST` | backend `.env` | the address client domains point at; where the backend reaches Caddy |
 | `ALLOWED_ORIGINS` | backend `.env` | add `http://localhost:8081` and the Netlify site origin if not proxying |
 | `APP_ENV` | backend | `dev` makes the refresh cookie non-`Secure` for HTTP localhost |
 | `DEMO_MODE` | backend (new) | enables `G-03`, `T-35`, simulated payments/domain purchase |

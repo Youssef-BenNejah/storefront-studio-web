@@ -281,7 +281,7 @@ function LocalOrders({ store, storeId, go, sub }: PageProps & { sub: string }) {
             </tbody>
           </table>
           {shown.length === 0 ? (
-            <Empty title="No orders match" text="Try clearing the filters." />
+            <Empty art="no-results" title="No orders match" text="Try clearing the filters." />
           ) : null}
         </div>
         <div className="ad-toolbar" style={{ justifyContent: "space-between" }}>
@@ -319,7 +319,11 @@ function LocalOrders({ store, storeId, go, sub }: PageProps & { sub: string }) {
         />
       ) : id ? (
         <Drawer title="Order not found" onClose={() => go("orders")}>
-          <Empty title="This order doesn’t exist" text="It may have been removed." />
+          <Empty
+            art="not-found"
+            title="This order doesn’t exist"
+            text="It may have been removed."
+          />
         </Drawer>
       ) : null}
     </div>
@@ -739,7 +743,7 @@ function ApiOrders({ store, storeId, go, sub }: PageProps & { sub: string }) {
         {list.isPending ? (
           <Skeleton />
         ) : list.isError ? (
-          <Empty title="Couldn’t load orders" text={describeError(list.error)} />
+          <Empty art="error" title="Couldn’t load orders" text={describeError(list.error)} />
         ) : (
           <div className="ad-tablewrap">
             <table className="ad-table">
@@ -830,7 +834,7 @@ function ApiOrders({ store, storeId, go, sub }: PageProps & { sub: string }) {
               </tbody>
             </table>
             {rows.length === 0 ? (
-              <Empty title="No orders match" text="Try clearing the filters." />
+              <Empty art="no-results" title="No orders match" text="Try clearing the filters." />
             ) : null}
           </div>
         )}
@@ -906,7 +910,11 @@ function ApiOrders({ store, storeId, go, sub }: PageProps & { sub: string }) {
         />
       ) : id && detail.isPending ? null : id ? (
         <Drawer title="Order not found" onClose={() => go("orders")}>
-          <Empty title="This order doesn’t exist" text="It may have been removed." />
+          <Empty
+            art="not-found"
+            title="This order doesn’t exist"
+            text="It may have been removed."
+          />
         </Drawer>
       ) : null}
     </div>

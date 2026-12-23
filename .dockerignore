@@ -1,0 +1,11 @@
+.git
+.env
+.output
+.tanstack
+.wrangler
+.netlify
+dist
+node_modules
+test-results
+playwright-report
+docs

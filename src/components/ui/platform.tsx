@@ -1,3 +1,4 @@
+import { StudioMark } from "./StudioMark";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
 import { LoaderCircle } from "lucide-react";
 import { clsx } from "clsx";
@@ -105,11 +106,7 @@ export function Modal({
 export function Logo({ compact = false }: { compact?: boolean }) {
   return (
     <span className="studio-logo">
-      <span className="studio-logo-mark" aria-hidden>
-        <i />
-        <i />
-        <i />
-      </span>
+      <StudioMark />
       {!compact && (
         <span>
           Storefront<span>Studio</span>

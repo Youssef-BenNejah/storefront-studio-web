@@ -1,3 +1,4 @@
+import { Lottie, type LottieName } from "@/components/lottie/Lottie";
 import { platformApi } from "@/api/platformExtras";
 import { useQuery } from "@tanstack/react-query";
 import { shopperApi } from "@/api/shopper";
@@ -8,7 +9,6 @@ import {
   ChevronRight,
   Minus,
   Plus,
-  SearchX,
   ShoppingBag,
   SlidersHorizontal,
   X,
@@ -65,10 +65,20 @@ function Crumbs({ items }: { items: { label: string; path?: string }[] }) {
   );
 }
 
-function Empty({ title, text, action }: { title: string; text?: string; action?: ReactNode }) {
+function Empty({
+  title,
+  text,
+  action,
+  art = "empty-box",
+}: {
+  title: string;
+  text?: string;
+  action?: ReactNode;
+  art?: LottieName;
+}) {
   return (
     <div className="sf-empty">
-      <SearchX />
+      <Lottie name={art} width={130} />
       <strong className="sf-h" style={{ color: "var(--store-text)", fontSize: "1.4em" }}>
         {title}
       </strong>
@@ -275,6 +285,7 @@ export function CollectionPage({ slug, query }: { slug: string; query: URLSearch
             />
           ) : (
             <Empty
+              art="no-results"
               title={t.noResults}
               action={
                 <button
@@ -813,6 +824,7 @@ export function CartBody({ compact = false }: { compact?: boolean }) {
   if (!cart.length)
     return (
       <Empty
+        art="empty-cart"
         title={t.emptyCart}
         action={
           <button
@@ -1127,6 +1139,7 @@ export function CheckoutPage() {
     return (
       <div className="sf-wrap sf-page">
         <Empty
+          art="empty-cart"
           title={t.emptyCart}
           action={
             <button type="button" className="sf-btn" onClick={() => go("collections/all")}>
@@ -1358,14 +1371,22 @@ function LiveOrderPage({ number, query }: { number: string; query: string }) {
             {t.trackOrder} #{number}
           </h1>
           <p className="sf-muted" style={{ margin: 0 }}>
-            {state === "loading"
-              ? "…"
-              : l3(
-                  lang,
-                  "Enter the e-mail address you used at checkout to see this order.",
-                  "Saisissez l’e-mail utilisé à la commande pour voir cette commande.",
-                  "أدخل البريد الإلكتروني الذي استخدمته عند الطلب لعرض هذا الطلب.",
-                )}
+            {state === "loading" ? (
+              <span
+                role="status"
+                aria-label="…"
+                style={{ display: "grid", justifyItems: "center" }}
+              >
+                <Lottie name="dots" width={72} />
+              </span>
+            ) : (
+              l3(
+                lang,
+                "Enter the e-mail address you used at checkout to see this order.",
+                "Saisissez l’e-mail utilisé à la commande pour voir cette commande.",
+                "أدخل البريد الإلكتروني الذي استخدمته عند الطلب لعرض هذا الطلب.",
+              )
+            )}
           </p>
           {state === "missing" || state === "error" ? (
             <p className="sf-error" role="alert" style={{ margin: 0 }}>
@@ -1520,9 +1541,11 @@ function OrderView({ order, extra }: { order: Order; extra?: ReactNode }) {
   return (
     <div className="sf-wrap sf-page">
       <div className="sf-order-ok">
-        <span className="tick">
-          <Check size={34} />
-        </span>
+        <Lottie
+          key={order.paymentStatus}
+          name={order.paymentStatus === "paid" ? "payment-success" : "success"}
+          width={110}
+        />
         <h1 className="sf-h">{t.orderThanks}</h1>
         <p className="sf-muted">
           {t.orderNumber} <strong>{order.number}</strong> · {t.eta}: <strong>{eta}</strong>

@@ -14,7 +14,9 @@ export function validateDomain(value: string) {
     .trim()
     .toLowerCase()
     .replace(/^https?:\/\//, "")
-    .replace(/\/$/, "");
+    .replace(/\/$/, "")
+    // both names are served; the store is the one without www
+    .replace(/^www\.(?=[^.]+\.)/, "");
   if (!domain) return { valid: false, message: "Enter the domain you purchased." };
   if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(domain))
     return { valid: false, message: "Use a domain name, not an IP address." };
@@ -37,7 +39,8 @@ export function validateDomain(value: string) {
   };
 }
 
+/** The two records an owner adds. The real address comes from the server (`useDnsSetup`). */
 export const dnsRecords = [
-  { type: "A", host: "@", value: "76.76.21.21" },
-  { type: "CNAME", host: "www", value: "cname.storefront-studio.app" },
+  { type: "A", host: "@", value: "YOUR_SERVER_IP" },
+  { type: "A", host: "www", value: "YOUR_SERVER_IP" },
 ];

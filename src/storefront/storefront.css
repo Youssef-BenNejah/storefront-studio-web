@@ -1774,11 +1774,6 @@
   justify-items: center;
   color: var(--store-muted);
 }
-.sf-empty svg {
-  width: 54px;
-  height: 54px;
-  opacity: 0.5;
-}
 .sf-pdp {
   display: grid;
   grid-template-columns: 1.1fr 0.9fr;
@@ -2222,15 +2217,6 @@
   gap: 20px;
   text-align: center;
   justify-items: center;
-}
-.sf-order-ok .tick {
-  width: 72px;
-  height: 72px;
-  border-radius: 99px;
-  background: var(--store-success);
-  color: #fff;
-  display: grid;
-  place-items: center;
 }
 .sf-tabs {
   display: flex;

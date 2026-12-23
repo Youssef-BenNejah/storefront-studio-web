@@ -13,6 +13,7 @@ import { getPalette, palettes } from "@/lib/design/palettes";
 import { fontPairs } from "@/lib/design/fonts";
 import { monogramLogo } from "@/lib/art/generators";
 import { mulberry32, pick } from "@/lib/random/seeded";
+import { CASH_ON_DELIVERY } from "./payments";
 
 export interface WizardData {
   identity: Store["identity"];
@@ -265,7 +266,7 @@ export function createDefaultSettings(email = "hello@example.com"): StoreSetting
     shippingFlatRate: 12,
     freeShippingOver: 150,
     pickupEnabled: true,
-    paymentMethods: ["Cash on delivery", "Card"],
+    paymentMethods: [CASH_ON_DELIVERY],
     pages: ["About", "Contact", "Shipping", "Returns", "Privacy", "Terms", "FAQ"],
     footerText: "Considered goods, delivered with care.",
     socials: { instagram: "@yourstore", facebook: "yourstore", tiktok: "@yourstore", whatsapp: "" },
@@ -325,7 +326,6 @@ export function createDefaultDraft(
         : type === "food-grocery"
           ? "Terra & Table"
           : "North & Form";
-  const currency: Currency = language === "ar" ? "TND" : type === "food-grocery" ? "EUR" : "USD";
   return {
     identity: {
       name,
@@ -343,10 +343,10 @@ export function createDefaultDraft(
       logoMode: "generated-monogram",
       businessType: type,
       language,
-      currency,
-      country: language === "ar" ? "Tunisia" : "France",
+      currency: "TND",
+      country: "Tunisia",
       email: "hello@maisonneroli.com",
-      phone: "+33 1 84 80 20 20",
+      phone: "+216 71 000 000",
       socials: {
         instagram: "@maisonneroli",
         facebook: "maisonneroli",
@@ -357,7 +357,7 @@ export function createDefaultDraft(
     domain: {
       name: "maisonneroli.com",
       mode: "bought-elsewhere",
-      registrar: "Cloudflare",
+      registrar: "OVH",
       dnsStatus: "pending",
       sslStatus: "pending",
     },
@@ -413,9 +413,9 @@ export function buildStore(
     id: `customer-${index + 1}`,
     name,
     email: `${name.toLowerCase().replace(" ", ".")}@example.com`,
-    phone: `+33 6 20 30 ${String(40 + index).padStart(2, "0")} 10`,
+    phone: `+216 20 30${String(40 + index).padStart(2, "0")} 10`,
     createdAt: Date.now() - (100 - index * 4) * 86400000,
-    address: index % 2 ? "18 Garden Street, Lyon" : "42 Palm Avenue, Tunis",
+    address: index % 2 ? "18 Garden Street, Sousse" : "42 Palm Avenue, Tunis",
   }));
   const orders = catalog.products.length
     ? Array.from({ length: 32 }, (_, index) => {
@@ -449,13 +449,13 @@ export function buildStore(
             },
           ],
           status,
-          paymentMethod: index % 2 ? "Card" : "Cash on delivery",
+          paymentMethod: CASH_ON_DELIVERY,
           paymentStatus: status === "delivered" ? ("paid" as const) : ("pending" as const),
           shippingAddress: {
             address: customer.address.split(",")[0] ?? customer.address,
-            city: customer.address.split(",")[1]?.trim() ?? "Paris",
-            country: "France",
-            postalCode: "75003",
+            city: customer.address.split(",")[1]?.trim() ?? "Tunis",
+            country: "Tunisia",
+            postalCode: "1000",
           },
           subtotal,
           discount: 0,

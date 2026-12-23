@@ -1,3 +1,4 @@
+import { ErrorLottie, Lottie, PageLoader } from "@/components/lottie/Lottie";
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { nanoid } from "nanoid";
@@ -172,12 +173,15 @@ export default function Stores() {
   const toggle = (id: string) =>
     setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p.slice(-1), id]));
 
-  if (!hydrated || (api && remote.isPending))
-    return <div className="min-h-screen grid place-items-center muted">Loading your stores…</div>;
+  if (!hydrated || (api && remote.isPending)) return <PageLoader label="Loading your stores…" />;
   if (api && remote.isError)
     return (
       <div className="min-h-screen grid place-items-center">
-        <div className="ui-panel" style={{ display: "grid", gap: 12, textAlign: "center" }}>
+        <div
+          className="ui-panel"
+          style={{ display: "grid", gap: 12, textAlign: "center", justifyItems: "center" }}
+        >
+          <ErrorLottie />
           <strong>Couldn’t load your stores</strong>
           <span className="muted">{describeError(remote.error)}</span>
           <button
@@ -282,14 +286,7 @@ export default function Stores() {
               justifyItems: "center",
             }}
           >
-            <div
-              className="studio-logo-mark"
-              style={{ width: 54, height: 54, color: "var(--ink)" }}
-            >
-              <i />
-              <i />
-              <i />
-            </div>
+            <Lottie name="empty-box" width={140} />
             <h2 className="display-font" style={{ fontSize: 30, margin: 0 }}>
               No stores yet
             </h2>
@@ -415,9 +412,11 @@ export default function Stores() {
                   {s.status === "live" ? (
                     <>
                       <Link
-                        to="/site/$storeId"
+                        to="/shop/$storeId"
                         params={{ storeId: s.id }}
                         search={{ s: undefined }}
+                        target="_blank"
+                        rel="noopener"
                         className="button button-primary button-sm"
                       >
                         <ExternalLink size={14} />
@@ -427,6 +426,8 @@ export default function Stores() {
                         to="/site/$storeId/$"
                         params={{ storeId: s.id, _splat: "admin" }}
                         search={{ s: undefined }}
+                        target="_blank"
+                        rel="noopener"
                         className="button button-outline button-sm"
                       >
                         <LayoutDashboard size={14} />

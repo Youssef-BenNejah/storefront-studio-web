@@ -110,12 +110,12 @@ export const pipeline: PipeStep[] = [
     run: async (c) => {
       const d = c.store.domain.name;
       const a = dnsRecords[0]!;
-      const cn = dnsRecords[1]!;
+      const www = dnsRecords[1]!;
       c.sub(`Adding A record ${a.host} → ${a.value} ✓`);
       c.log(`dns.record add A ${d} → ${a.value}`);
       await wait(600);
-      c.sub(`Adding CNAME ${cn.host} → ${cn.value} ✓`);
-      c.log(`dns.record add CNAME www.${d} → ${cn.value}`);
+      c.sub(`Adding A record ${www.host} → ${www.value} ✓`);
+      c.log(`dns.record add A www.${d} → ${www.value}`);
       await wait(600);
       if (c.delayMode()) {
         c.sub("Waiting for DNS propagation… (checking 1/4)");
@@ -126,7 +126,7 @@ export const pipeline: PipeStep[] = [
       }
       for (let i = 1; i <= 4; i += 1) {
         c.sub(`Waiting for DNS propagation… (checking ${i}/4)`);
-        c.log(`dns.resolve ${d} A → ${i < 3 && !c.delayMode() ? "pending" : "76.76.21.21"}`);
+        c.log(`dns.resolve ${d} A → ${i < 3 && !c.delayMode() ? "pending" : a.value}`);
         await wait(420);
       }
       c.sub("DNS verified ✓");

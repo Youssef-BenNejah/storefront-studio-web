@@ -1,5 +1,6 @@
+import { Lottie, PageLoader } from "@/components/lottie/Lottie";
 import { Suspense, lazy, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { QRCodeSVG } from "qrcode.react";
 import {
   Check,
@@ -29,6 +30,7 @@ import { ExportModal } from "./ExportModal";
 import { Panel } from "./ui";
 import "./platform.css";
 
+const openInNewTab = (href: string) => void window.open(href, "_blank", "noopener");
 const AdminApp = lazy(() => import("@/admin/AdminApp"));
 
 function Confetti() {
@@ -69,7 +71,6 @@ export default function Success({ id }: { id: string }) {
   const clearPw = useStudioStore((s) => s.clearInitialPassword);
   const setSession = useStudioStore((s) => s.setAdminSession);
   const updateStore = useStudioStore((s) => s.updateStore);
-  const navigate = useNavigate();
   const [path, setPath] = useState("");
   const [adminPath, setAdminPath] = useState("");
   const [tab, setTab] = useState<"site" | "admin">("site");
@@ -105,11 +106,12 @@ export default function Success({ id }: { id: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, store?.id]);
 
-  if (!hydrated) return <div className="min-h-screen grid place-items-center muted">Loading…</div>;
+  if (!hydrated) return <PageLoader />;
   if (!store)
     return (
       <div className="min-h-screen grid place-items-center text-center px-6">
         <div className="grid gap-4 justify-items-center">
+          <Lottie name="not-found" width={280} />
           <h1 className="display-font text-3xl">We couldn’t find this store</h1>
           <Link to="/stores" className="button button-primary button-md">
             My stores
@@ -267,13 +269,7 @@ export default function Success({ id }: { id: string }) {
                 title={store.identity.name}
                 favicon={store.identity.logoDataUrl}
                 height={620}
-                onFull={() =>
-                  void navigate({
-                    to: "/site/$storeId",
-                    params: { storeId: id },
-                    search: { s: undefined },
-                  })
-                }
+                onFull={() => openInNewTab(`/shop/${id}`)}
               >
                 <Storefront store={store} path={path} onNavigate={setPath} basePath="#" />
               </BrowserFrame>
@@ -281,13 +277,7 @@ export default function Success({ id }: { id: string }) {
                 <button
                   type="button"
                   className="button button-secondary button-sm"
-                  onClick={() =>
-                    void navigate({
-                      to: "/site/$storeId",
-                      params: { storeId: id },
-                      search: { s: undefined },
-                    })
-                  }
+                  onClick={() => openInNewTab(`/shop/${id}`)}
                 >
                   <Maximize2 size={14} />
                   Open full screen
@@ -305,19 +295,9 @@ export default function Success({ id }: { id: string }) {
                 favicon={store.identity.logoDataUrl}
                 height={620}
                 toolbar={false}
-                onFull={() =>
-                  void navigate({
-                    to: "/site/$storeId/$",
-                    params: { storeId: id, _splat: "admin" },
-                    search: { s: undefined },
-                  })
-                }
+                onFull={() => openInNewTab(`/site/${id}/admin`)}
               >
-                <Suspense
-                  fallback={
-                    <div className="grid h-full place-items-center muted">Loading dashboard…</div>
-                  }
-                >
+                <Suspense fallback={<PageLoader className="h-full" label="Loading dashboard…" />}>
                   <AdminApp storeId={id} path={adminPath} onNavigate={setAdminPath} compact />
                 </Suspense>
               </BrowserFrame>
@@ -325,13 +305,7 @@ export default function Success({ id }: { id: string }) {
                 <button
                   type="button"
                   className="button button-secondary button-sm"
-                  onClick={() =>
-                    void navigate({
-                      to: "/site/$storeId/$",
-                      params: { storeId: id, _splat: "admin" },
-                      search: { s: undefined },
-                    })
-                  }
+                  onClick={() => openInNewTab(`/site/${id}/admin`)}
                 >
                   <Maximize2 size={14} />
                   Open full screen
@@ -355,7 +329,9 @@ export default function Success({ id }: { id: string }) {
           <Panel title="Your website">
             <div className="ok-card">
               <a
-                href={`/site/${id}`}
+                href={`/shop/${id}`}
+                target="_blank"
+                rel="noopener"
                 className="display-font"
                 style={{ fontSize: 28, letterSpacing: "-.03em", wordBreak: "break-all" }}
               >
@@ -391,9 +367,11 @@ export default function Success({ id }: { id: string }) {
                     Copy link
                   </button>
                   <Link
-                    to="/site/$storeId"
+                    to="/shop/$storeId"
                     params={{ storeId: id }}
                     search={{ s: undefined }}
+                    target="_blank"
+                    rel="noopener"
                     className="button button-primary button-sm"
                   >
                     Visit store
@@ -406,6 +384,8 @@ export default function Success({ id }: { id: string }) {
             <div className="ok-card">
               <a
                 href={`/site/${id}/admin`}
+                target="_blank"
+                rel="noopener"
                 className="display-font"
                 style={{ fontSize: 26, letterSpacing: "-.03em", wordBreak: "break-all" }}
               >
@@ -418,6 +398,8 @@ export default function Success({ id }: { id: string }) {
                 to="/site/$storeId/$"
                 params={{ storeId: id, _splat: "admin" }}
                 search={{ s: undefined }}
+                target="_blank"
+                rel="noopener"
                 className="button button-primary button-sm"
                 style={{ justifySelf: "start" }}
               >
@@ -518,6 +500,11 @@ export default function Success({ id }: { id: string }) {
                   {ssl === "issued" ? "✓ issued" : ssl}
                 </span>
               </span>
+              {api && dns !== "verified" && domainQ.data?.detail ? (
+                <span className="muted" style={{ fontSize: 13 }}>
+                  {domainQ.data.detail} We keep checking by ourselves.
+                </span>
+              ) : null}
               <button
                 type="button"
                 className="button button-outline button-sm"
@@ -532,6 +519,9 @@ export default function Success({ id }: { id: string }) {
           </Panel>
           <Panel title="Next steps">
             <div style={{ display: "grid", gap: 10 }}>
+              <span style={{ justifySelf: "center" }}>
+                <Lottie name="share" width={140} />
+              </span>
               {checklist.map(([k, label, to]) => (
                 <label
                   key={k}

@@ -1,0 +1,7 @@
+/* loaders follow the text colour instead of their original one */
+.lottie-ink [stroke] {
+  stroke: currentColor;
+}
+.lottie-ink [fill^="rgb"] {
+  fill: currentColor;
+}

@@ -10,6 +10,8 @@
  *  - every request carries an `X-Request-Id`; money-relevant POSTs can carry an `Idempotency-Key`
  */
 
+import { currentShopHost } from "@/lib/domain/shopHost";
+
 export interface FieldIssue {
   field: string;
   message: string;
@@ -61,7 +63,9 @@ export class ApiError extends Error {
 /** The configured base URL without a trailing slash, or `null` when the app runs in local mode. */
 export function apiBaseUrl(): string | null {
   const value = import.meta.env["VITE_API_BASE_URL"] as string | undefined;
-  return value === undefined ? null : value.replace(/\/$/, "");
+  if (value === undefined) return null;
+  // a client's own domain serves the API too: same origin, so no CORS list to maintain and first-party cookies
+  return currentShopHost() ? "" : value.replace(/\/$/, "");
 }
 
 export const apiEnabled = () => apiBaseUrl() !== null;

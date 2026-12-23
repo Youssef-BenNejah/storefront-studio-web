@@ -1,3 +1,4 @@
+import { PageLoader } from "@/components/lottie/Lottie";
 import { useEffect, useState, type ReactNode } from "react";
 import { ensureLocalStore } from "@/api/stores";
 import { useHydrated } from "@/store/useHydrated";
@@ -6,6 +7,7 @@ import { ChangePasswordDialog } from "./ChangePasswordDialog";
 import { AccountDialog } from "./AccountDialog";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { LogOut } from "lucide-react";
+import { StudioMark } from "@/components/ui/StudioMark";
 
 export function PlatformLogo({
   compact = false,
@@ -21,11 +23,7 @@ export function PlatformLogo({
       style={light ? { color: "#f8f7f1" } : undefined}
       aria-label="Storefront Studio home"
     >
-      <span className="studio-logo-mark" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-      </span>
+      <StudioMark />
       {compact ? null : (
         <span>
           storefront<span>studio</span>
@@ -83,8 +81,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (ready && !user) void navigate({ to: "/", replace: true });
   }, [ready, user, navigate]);
-  if (!ready || !user)
-    return <div className="min-h-screen grid place-items-center muted">Loading…</div>;
+  if (!ready || !user) return <PageLoader />;
   return <>{children}</>;
 }
 
@@ -110,6 +107,6 @@ export function EnsureStore({ id, children }: { id: string; children: ReactNode 
       alive = false;
     };
   }, [id, hydrated, ready, user]);
-  if (!settled) return <div className="min-h-screen grid place-items-center muted">Loading…</div>;
+  if (!settled) return <PageLoader />;
   return <>{children}</>;
 }

@@ -8,6 +8,7 @@ import { useAuth, refreshUser, PASSWORD_HINT, PASSWORD_RULE } from "@/lib/auth/s
 import { passwordStrength } from "@/lib/auth/password";
 import { useApiStores, useDeleteStore } from "@/api/stores";
 import { usePaymentMethods } from "@/api/reference";
+import { CASH_ONLY_NOTE, acceptedPayments, togglePayment } from "@/lib/data/payments";
 import {
   settingsApi,
   teamApi,
@@ -191,8 +192,11 @@ function CommerceCard({
   };
   canEdit: boolean;
 }) {
-  const paymentMethods = usePaymentMethods().map((m) => m.id);
+  const paymentMethodRefs = usePaymentMethods();
+  const paymentMethods = paymentMethodRefs.map((m) => m.id);
   const [v, setV] = useState(initial);
+  // stores saved before online payment was switched off may still list Card
+  const accepted = acceptedPayments(v.paymentMethods, paymentMethods);
   const [errs, setErrs] = useState<Record<string, string>>({});
   const save = useSettingsMutation(storeId, () =>
     settingsApi.commerce(storeId, {
@@ -200,7 +204,7 @@ function CommerceCard({
       shippingFlatRate: v.shippingFlatRate,
       freeShippingOver: v.freeShippingOver,
       pickupEnabled: v.pickupEnabled,
-      paymentMethods: v.paymentMethods,
+      paymentMethods: accepted,
       checkoutStyle: v.checkoutStyle,
     }),
   );
@@ -258,19 +262,22 @@ function CommerceCard({
               key={m}
               type="button"
               className="ad-btn sm"
-              aria-pressed={v.paymentMethods.includes(m)}
+              aria-pressed={accepted.includes(m)}
               disabled={!canEdit}
               style={
-                v.paymentMethods.includes(m)
+                accepted.includes(m)
                   ? { background: "var(--ad-accent)", color: "var(--ad-accent-fg)" }
                   : undefined
               }
-              onClick={() => setV({ ...v, paymentMethods: toggle(v.paymentMethods, m) })}
+              onClick={() => setV({ ...v, paymentMethods: togglePayment(accepted, m) })}
             >
               {m}
             </button>
           ))}
         </div>
+        {paymentMethodRefs.some((m) => m.online) ? null : (
+          <span className="ad-sub">{CASH_ONLY_NOTE}</span>
+        )}
         {errs["paymentMethods"] ? (
           <span className="ad-err" role="alert">
             {errs["paymentMethods"]}

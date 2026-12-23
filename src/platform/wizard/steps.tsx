@@ -1,22 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  Apple,
-  BookOpen,
   Check,
   CheckCircle2,
   Copy,
   CreditCard,
-  Droplet,
-  Dumbbell,
-  Gem,
-  Lamp,
   Loader2,
   RefreshCcw,
   ShieldCheck,
-  Shirt,
-  Smartphone,
-  Store as StoreIcon,
-  ToyBrick,
   TriangleAlert,
   Upload,
   Eye,
@@ -31,17 +21,23 @@ import {
   useCountries,
   useCurrencies,
   useFontPairs,
+  usePaymentMethods,
   useRegistrars,
+  useDnsSetup,
 } from "@/api/reference";
 import { ApiError, apiEnabled, describeError } from "@/api/client";
 import { storeApi } from "@/api/stores";
 import { extrasApi } from "@/api/extras";
 import { clampSlogan, createDefaultDesign, type WizardData } from "@/lib/data/defaults";
 import { domainSuggestions } from "@/lib/data/countries";
-import { dnsRecords, validateDomain } from "@/lib/domain/validators";
+import { DOMAIN_BUYING } from "@/lib/domain/buying";
+import { validateDomain } from "@/lib/domain/validators";
 import { generatePassword, passwordStrength } from "@/lib/auth/password";
 import { logoIcons, monogramFonts, processLogoFile } from "@/lib/art/logos";
+import { CASH_ONLY_NOTE, togglePayment } from "@/lib/data/payments";
 import { Choice, Field, Panel, Range, Switch } from "../ui";
+import { CustomTypes } from "./CustomTypes";
+import { typeIcon } from "./typeIcons";
 import { ContentPanel } from "./DesignPanels";
 
 export interface LogoCfg {
@@ -60,19 +56,6 @@ export interface StepProps {
   errors: Record<string, string>;
 }
 
-const typeIcon: Record<BusinessType, ReactNode> = {
-  fashion: <Shirt />,
-  "perfume-beauty": <Droplet />,
-  electronics: <Smartphone />,
-  "food-grocery": <Apple />,
-  "home-decor": <Lamp />,
-  jewelry: <Gem />,
-  sports: <Dumbbell />,
-  "books-stationery": <BookOpen />,
-  "kids-toys": <ToyBrick />,
-  general: <StoreIcon />,
-};
-
 /* ---------- 1. Identity ---------- */
 export function IdentityStep({ data, setData, errors }: StepProps) {
   const countries = useCountries();
@@ -83,7 +66,7 @@ export function IdentityStep({ data, setData, errors }: StepProps) {
   const [open, setOpen] = useState(false);
   const patch = (p: Partial<WizardData["identity"]>) =>
     setData((d) => ({ ...d, identity: { ...d.identity, ...p } }));
-  const redesign = (type: BusinessType, language: Language) =>
+  const redesign = (type: BusinessType, language: Language, label: string | null) =>
     setData((d) => {
       const fresh = createDefaultDesign(type, language, d.design.seed);
       return {
@@ -91,10 +74,9 @@ export function IdentityStep({ data, setData, errors }: StepProps) {
         identity: {
           ...d.identity,
           businessType: type,
+          businessTypeLabel: label,
           language,
           slogan: clampSlogan(fresh.content.heroSubtitle.split(".")[0] ?? ""),
-          currency:
-            language === "ar" && d.identity.currency === "EUR" ? "TND" : d.identity.currency,
         },
         design: fresh,
       };
@@ -160,8 +142,8 @@ export function IdentityStep({ data, setData, errors }: StepProps) {
               key={b.id}
               type="button"
               className="ui-card-pick"
-              aria-pressed={id.businessType === b.id}
-              onClick={() => redesign(b.id, id.language)}
+              aria-pressed={!id.businessTypeLabel && id.businessType === b.id}
+              onClick={() => redesign(b.id, id.language, null)}
             >
               <span
                 style={{
@@ -177,13 +159,21 @@ export function IdentityStep({ data, setData, errors }: StepProps) {
               </span>
             </button>
           ))}
+          <CustomTypes
+            builtIn={businessTypeList}
+            selected={
+              id.businessTypeLabel ? { label: id.businessTypeLabel, base: id.businessType } : null
+            }
+            onSelect={(t) => redesign(t.base, id.language, t.label)}
+            onClear={() => patch({ businessTypeLabel: null })}
+          />
         </div>
       </Field>
       <Choice
         label="Storefront language"
         value={id.language}
         onChange={(v) => {
-          redesign(id.businessType, v);
+          redesign(id.businessType, v, id.businessTypeLabel ?? null);
           if (v === "ar") patch({ language: v });
         }}
         options={[
@@ -632,36 +622,38 @@ export function DomainStep({
   };
   return (
     <div style={{ display: "grid", gap: 20 }}>
-      <div className="ui-grid-auto" style={{ gridTemplateColumns: "1fr 1fr" }}>
-        {(
-          [
+      {DOMAIN_BUYING ? (
+        <div className="ui-grid-auto" style={{ gridTemplateColumns: "1fr 1fr" }}>
+          {(
             [
-              "bought-elsewhere",
-              "I already bought this domain",
-              "Connect a domain from any registrar.",
-            ],
-            [
-              "bought-through-platform",
-              "Buy it for me",
-              "Preview feature · search and register here.",
-            ],
-          ] as const
-        ).map(([v, t, s]) => (
-          <button
-            key={v}
-            type="button"
-            role="radio"
-            aria-checked={d.mode === v}
-            className="ui-card-pick"
-            onClick={() => patch({ mode: v })}
-          >
-            <strong style={{ fontSize: 14 }}>{t}</strong>
-            <span className="muted" style={{ fontSize: 12 }}>
-              {s}
-            </span>
-          </button>
-        ))}
-      </div>
+              [
+                "bought-elsewhere",
+                "I already bought this domain",
+                "Connect a domain from any registrar.",
+              ],
+              [
+                "bought-through-platform",
+                "Buy it for me",
+                "Preview feature · search and register here.",
+              ],
+            ] as const
+          ).map(([v, t, s]) => (
+            <button
+              key={v}
+              type="button"
+              role="radio"
+              aria-checked={d.mode === v}
+              className="ui-card-pick"
+              onClick={() => patch({ mode: v })}
+            >
+              <strong style={{ fontSize: 14 }}>{t}</strong>
+              <span className="muted" style={{ fontSize: 12 }}>
+                {s}
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : null}
       {d.mode === "bought-elsewhere" ? (
         <>
           <Field
@@ -723,7 +715,7 @@ export function DomainStep({
           <Field label="Where did you buy it?">
             <select
               className="ui-input"
-              value={d.registrar ?? "Cloudflare"}
+              value={d.registrar ?? "OVH"}
               onChange={(e) => patch({ registrar: e.target.value })}
             >
               {registrars.map((r) => (
@@ -731,23 +723,39 @@ export function DomainStep({
               ))}
             </select>
           </Field>
-          <Panel title="DNS records configured automatically">
-            <p style={{ fontSize: 13 }} className="muted">
-              {registrar.auto
-                ? "Click Authorize to approve the DNS changes in one step. We add the records below for you."
-                : `${registrar.id} does not support one-click setup. Add the records below manually in its DNS panel.`}
-            </p>
+          <Panel
+            title={`Add these two records at ${registrar.id === "Other" ? "your registrar" : registrar.id}`}
+          >
             <RecordTable copy={copy} />
-            <details>
-              <summary style={{ cursor: "pointer", fontSize: 13, fontWeight: 600 }}>
-                If your registrar does not support automatic setup, add these records manually
-              </summary>
-              <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>
-                Open your registrar’s DNS settings, add an A record for <code>@</code> pointing to
-                76.76.21.21 and a CNAME for <code>www</code> pointing to
-                cname.storefront-studio.app. Changes can take a few minutes to propagate.
+            {registrar.id === "OVH" ? (
+              <ol
+                className="muted"
+                style={{ fontSize: 13, paddingInlineStart: 18, listStyle: "decimal" }}
+              >
+                <li>
+                  In your OVH control panel open <b>Web Cloud → Domain names</b>, choose your
+                  domain, then <b>DNS zone</b>.
+                </li>
+                <li>
+                  Delete the A and AAAA records OVH already put on the domain itself and on{" "}
+                  <code>www</code>. Keep the MX records, they are for e-mail.
+                </li>
+                <li>
+                  Add an <b>A</b> record with the subdomain left empty (that is <code>@</code>),
+                  then a second one with the subdomain <code>www</code>.
+                </li>
+              </ol>
+            ) : (
+              <p className="muted" style={{ fontSize: 13 }}>
+                Open the DNS settings of your domain, delete any other A, AAAA or CNAME record on{" "}
+                <code>@</code> and <code>www</code>, then add these two. Keep the MX records, they
+                are for e-mail.
               </p>
-            </details>
+            )}
+            <p className="muted" style={{ fontSize: 13 }}>
+              You can do this now or later. Changes usually take a few minutes, sometimes up to 24
+              hours, and your store connects by itself once they are visible.
+            </p>
           </Panel>
         </>
       ) : (
@@ -818,7 +826,7 @@ export function DomainStep({
       )}
       <Panel title="What will happen automatically">
         {[
-          "Add the DNS records to your domain",
+          "Check your DNS records and connect the domain",
           "Issue a free HTTPS certificate",
           "Redirect www → apex",
           "Redirect http → https",
@@ -904,8 +912,15 @@ export function DomainStep({
 }
 
 function RecordTable({ copy, domain }: { copy: (t: string) => void; domain?: string }) {
+  const dns = useDnsSetup();
   return (
     <div style={{ overflowX: "auto" }}>
+      {dns.configured ? null : (
+        <p className="ui-badge warn" role="status" style={{ borderRadius: 12, marginBottom: 8 }}>
+          <TriangleAlert size={14} />
+          The platform’s server address is not set yet, so don’t copy these values.
+        </p>
+      )}
       <table style={{ width: "100%", fontSize: 13, borderCollapse: "collapse" }}>
         <thead>
           <tr style={{ textAlign: "start", color: "#777" }}>
@@ -916,8 +931,8 @@ function RecordTable({ copy, domain }: { copy: (t: string) => void; domain?: str
           </tr>
         </thead>
         <tbody>
-          {dnsRecords.map((r) => (
-            <tr key={r.type} style={{ borderTop: "1px solid var(--border)" }}>
+          {dns.records.map((r) => (
+            <tr key={r.host} style={{ borderTop: "1px solid var(--border)" }}>
               <td style={{ padding: 8 }}>
                 <strong>{r.type}</strong>
               </td>
@@ -930,7 +945,8 @@ function RecordTable({ copy, domain }: { copy: (t: string) => void; domain?: str
                 <button
                   type="button"
                   className="ui-copy"
-                  aria-label={`Copy ${r.type} record value`}
+                  aria-label={`Copy the ${r.host} record value`}
+                  disabled={!dns.configured}
                   onClick={() => copy(r.value)}
                 >
                   <Copy size={11} style={{ display: "inline" }} /> Copy
@@ -947,13 +963,13 @@ export { RecordTable };
 
 /* ---------- 9. Extras ---------- */
 const pageNames = ["About", "Contact", "Shipping", "Returns", "Privacy", "Terms", "FAQ"];
-const payNames = ["Cash on delivery", "Card", "Bank transfer", "D17", "Flouci", "Konnect"];
 export function ExtrasStep({
   data,
   setData,
   onDesign,
 }: StepProps & { onDesign: (fn: (d: WizardData["design"]) => WizardData["design"]) => void }) {
   const s = data.settings;
+  const payments = usePaymentMethods();
   const patch = (p: Partial<WizardData["settings"]>) =>
     setData((d) => ({ ...d, settings: { ...d.settings, ...p } }));
   const toggle = (list: string[], item: string) =>
@@ -1030,18 +1046,23 @@ export function ExtrasStep({
       </Panel>
       <Panel title="Payment methods">
         <div className="ui-chips">
-          {payNames.map((p) => (
+          {payments.map((p) => (
             <button
-              key={p}
+              key={p.id}
               type="button"
               className="ui-chip"
-              aria-pressed={s.paymentMethods.includes(p)}
-              onClick={() => patch({ paymentMethods: toggle(s.paymentMethods, p) })}
+              aria-pressed={s.paymentMethods.includes(p.id)}
+              onClick={() => patch({ paymentMethods: togglePayment(s.paymentMethods, p.id) })}
             >
-              {p}
+              {p.label}
             </button>
           ))}
         </div>
+        {payments.some((p) => p.online) ? null : (
+          <p className="muted" style={{ fontSize: 12.5 }}>
+            {CASH_ONLY_NOTE}
+          </p>
+        )}
         <Choice
           label="Checkout"
           value={s.checkoutStyle}

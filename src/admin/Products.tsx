@@ -324,6 +324,7 @@ export default function Products(props: PageProps) {
     return (
       <div className="ad-page">
         <Empty
+          art="error"
           title="Couldn’t load products"
           text={src.error}
           action={
@@ -589,6 +590,7 @@ export default function Products(props: PageProps) {
           </table>
           {src.rows.length === 0 ? (
             <Empty
+              art={!filtered && src.totalAll === 0 ? "empty-box" : "no-results"}
               title={
                 !filtered && src.totalAll === 0 ? "Your catalog is empty" : "No products match"
               }

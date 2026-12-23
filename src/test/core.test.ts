@@ -199,7 +199,9 @@ describe("domain validator", () => {
     expect(r.message).toMatch(/Tunisian/);
   });
   it("exposes the DNS records to configure", () =>
-    expect(dnsRecords.map((r) => r.type)).toEqual(["A", "CNAME"]));
+    expect(dnsRecords.map((r) => `${r.type} ${r.host}`)).toEqual(["A @", "A www"]));
+  it("treats www as the same domain", () =>
+    expect(validateDomain("https://www.shop.com/").domain).toBe("shop.com"));
 });
 
 describe("persistence migration", () => {

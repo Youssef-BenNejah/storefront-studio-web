@@ -1,10 +1,10 @@
+import { Lottie } from "@/components/lottie/Lottie";
 import { useEffect, useState, type FormEvent } from "react";
 import { Star } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { shopperApi, engagementApi, shopperMessage, useProductReviews } from "@/api/shopper";
 import { downloadBlob } from "@/lib/download";
 import { useSf } from "./ctx";
-import { SearchX } from "lucide-react";
 import { SecHead } from "./sections";
 import { ProductGrid } from "./cards";
 import type { Product } from "@/types/store";
@@ -14,7 +14,7 @@ const EMAIL = /^\S+@\S+\.\S+$/;
 function Empty({ title, text }: { title: string; text?: string }) {
   return (
     <div className="sf-empty">
-      <SearchX />
+      <Lottie name="empty-box" width={130} />
       <strong className="sf-h" style={{ color: "var(--store-text)", fontSize: "1.4em" }}>
         {title}
       </strong>

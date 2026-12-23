@@ -1,3 +1,4 @@
+import { ErrorLottie } from "@/components/lottie/Lottie";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ExternalLink, History, Redo2, RotateCcw, Undo2 } from "lucide-react";
 import { nanoid } from "nanoid";
@@ -152,6 +153,7 @@ function ApiAppearance({ store, storeId }: PageProps) {
     return (
       <div className="ad-page">
         <div className="ad-empty">
+          <ErrorLottie />
           <b style={{ fontSize: 18, color: "var(--ad-text)" }}>Could not load the design</b>
           <span>{describeError(state.error)}</span>
           <button type="button" className="ad-btn primary" onClick={() => void state.refetch()}>

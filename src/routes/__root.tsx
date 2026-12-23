@@ -1,3 +1,4 @@
+import { ErrorLottie, Lottie, preloadLottie } from "@/components/lottie/Lottie";
 import { ImpersonationBanner } from "@/platform/ImpersonationBanner";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -23,16 +24,15 @@ function NotFoundComponent() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
-        <h1 className="text-7xl font-bold text-foreground">404</h1>
-        <h2 className="mt-4 text-xl font-semibold text-foreground">Page not found</h2>
+        <div className="flex justify-center">
+          <Lottie name="not-found" width={320} />
+        </div>
+        <h1 className="mt-4 text-xl font-semibold text-foreground">Page not found</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           The page you're looking for doesn't exist or has been moved.
         </p>
         <div className="mt-6">
-          <Link
-            to="/"
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-          >
+          <Link to="/" className="button button-primary button-md">
             Go home
           </Link>
         </div>
@@ -51,6 +51,9 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
+        <div className="mb-4 flex justify-center">
+          <ErrorLottie />
+        </div>
         <h1 className="text-xl font-semibold tracking-tight text-foreground">
           This page didn't load
         </h1>
@@ -63,14 +66,11 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
               router.invalidate();
               reset();
             }}
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="button button-primary button-md"
           >
             Try again
           </button>
-          <a
-            href="/"
-            className="inline-flex items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
-          >
+          <a href="/" className="button button-outline button-md">
             Go home
           </a>
         </div>
@@ -107,7 +107,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "icon", href: "/favicon.ico", sizes: "32x32" },
+      { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
     ],
   }),
   shellComponent: RootShell,
@@ -139,6 +141,11 @@ function RootComponent() {
       // API mode: stores come from the server, so the browser-only demo stores are not seeded
       if (!apiEnabled()) await seedDemoStores();
     });
+  }, []);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => preloadLottie("offline", "error"), 4000);
+    return () => window.clearTimeout(t);
   }, []);
 
   return (

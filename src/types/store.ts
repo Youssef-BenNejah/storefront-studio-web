@@ -266,6 +266,8 @@ export interface Store {
     logoDataUrl: string | null;
     logoMode: "upload" | "generated-monogram" | "generated-wordmark";
     businessType: BusinessType;
+    /** The owner's own name for what they sell; `businessType` is then the closest built-in type. */
+    businessTypeLabel?: string | null | undefined;
     language: Language;
     currency: Currency;
     country: string;

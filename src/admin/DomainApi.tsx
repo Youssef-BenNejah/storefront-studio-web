@@ -1,15 +1,26 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CheckCircle2, Copy, Loader2, Lock, RefreshCcw, Unlink } from "lucide-react";
 import { toast } from "sonner";
 import { useQuery } from "@tanstack/react-query";
 import { describeError } from "@/api/client";
 import { domainApi, domainKeys, useDomainActions, useDomainStatus } from "@/api/provisioning";
+import { DOMAIN_BUYING } from "@/lib/domain/buying";
 import { DomainPurchaseCard } from "./Extras";
 import { F, PageHead, Pill, Skeleton, type PageProps } from "./shared";
 
 /** The Domain page on the API (H-04..H-11): status, DNS records, verify, certificate, change, detach, redirects. */
 export function ApiDomainPage({ storeId }: PageProps) {
-  const status = useDomainStatus(storeId);
+  // `checkedAt` before a manual check; the check is over when the server reports a newer one
+  const [checkFrom, setCheckFrom] = useState<string | null | undefined>(undefined);
+  const status = useDomainStatus(storeId, checkFrom !== undefined);
+  const checkedAt = status.data?.checkedAt ?? null;
+  useEffect(() => {
+    if (checkFrom === undefined) return;
+    if (checkedAt !== checkFrom) return setCheckFrom(undefined);
+    // a certificate can take a minute per host name; after that the background check takes over
+    const t = window.setTimeout(() => setCheckFrom(undefined), 130_000);
+    return () => window.clearTimeout(t);
+  }, [checkFrom, checkedAt]);
   const act = useDomainActions(storeId);
   const [next, setNext] = useState("");
   const [nextError, setNextError] = useState("");
@@ -26,7 +37,7 @@ export function ApiDomainPage({ storeId }: PageProps) {
       </div>
     );
   const d = status.data;
-  const busy = d.dnsStatus === "propagating" || d.sslStatus === "issuing";
+  const busy = checkFrom !== undefined || act.verify.isPending;
   const fail = (err: unknown) => toast.error(describeError(err));
   const copy = (t: string) => {
     void navigator.clipboard?.writeText(t);
@@ -49,7 +60,7 @@ export function ApiDomainPage({ storeId }: PageProps) {
   return (
     <div className="ad-page">
       <PageHead title="Domain" sub="Where customers find your store." />
-      {d.mode === "bought-through-platform" && d.name ? (
+      {DOMAIN_BUYING && d.mode === "bought-through-platform" && d.name ? (
         <DomainPurchaseCard storeId={storeId} domain={d.name} />
       ) : null}
       <div className="ad-card" style={{ display: "grid", gap: 14 }}>
@@ -63,7 +74,15 @@ export function ApiDomainPage({ storeId }: PageProps) {
           }}
         >
           <div>
-            <b style={{ fontSize: 18 }}>{d.name}</b>
+            <b style={{ fontSize: 18 }}>
+              {d.live ? (
+                <a href={`https://${d.name}`} target="_blank" rel="noopener">
+                  {d.name}
+                </a>
+              ) : (
+                d.name
+              )}
+            </b>
             <div className="ad-sub">
               {d.mode === "bought-elsewhere"
                 ? `Connected from ${d.registrar ?? "your registrar"}`
@@ -74,14 +93,15 @@ export function ApiDomainPage({ storeId }: PageProps) {
             <button
               type="button"
               className="ad-btn"
-              disabled={busy || act.verify.isPending}
-              onClick={() => act.verify.mutate(undefined, { onError: fail })}
+              disabled={busy}
+              onClick={() =>
+                act.verify.mutate(undefined, {
+                  onSuccess: () => setCheckFrom(checkedAt),
+                  onError: fail,
+                })
+              }
             >
-              {busy || act.verify.isPending ? (
-                <Loader2 size={14} className="animate-spin" />
-              ) : (
-                <RefreshCcw size={14} />
-              )}
+              {busy ? <Loader2 size={14} className="animate-spin" /> : <RefreshCcw size={14} />}
               Re-check DNS
             </button>
             <button
@@ -109,28 +129,15 @@ export function ApiDomainPage({ storeId }: PageProps) {
             <Pill kind="ok">verified {new Date(d.verifiedAt).toLocaleString()}</Pill>
           ) : null}
         </div>
-        <div style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
-          <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
-            <input
-              type="checkbox"
-              checked={d.redirects.wwwToApex}
-              onChange={(e) =>
-                act.redirects.mutate({ wwwToApex: e.target.checked }, { onError: fail })
-              }
-            />
-            www → apex redirect
-          </label>
-          <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
-            <input
-              type="checkbox"
-              checked={d.redirects.httpToHttps}
-              onChange={(e) =>
-                act.redirects.mutate({ httpToHttps: e.target.checked }, { onError: fail })
-              }
-            />
-            http → https
-          </label>
-        </div>
+        {d.detail ? (
+          <span className="ad-sub" role="status">
+            {d.detail}
+            {d.checkedAt ? ` Checked ${new Date(d.checkedAt).toLocaleString()}.` : ""}
+          </span>
+        ) : null}
+        <span className="ad-sub">
+          www.{d.name} and http:// addresses are sent to https://{d.name} automatically.
+        </span>
       </div>
 
       <div className="ad-card">
@@ -167,7 +174,7 @@ export function ApiDomainPage({ storeId }: PageProps) {
                     <button
                       type="button"
                       className="ad-ic"
-                      aria-label={`Copy ${r.type} value`}
+                      aria-label={`Copy the ${r.host} record value`}
                       onClick={() => copy(r.value)}
                     >
                       <Copy size={14} />
@@ -245,7 +252,8 @@ export function ApiDomainPage({ storeId }: PageProps) {
           </button>
         </div>
         <span className="ad-sub">
-          Switching resets DNS and HTTPS. Your store keeps working on its preview link meanwhile.
+          Switching starts the DNS and HTTPS checks again. Your store keeps working on its preview
+          link meanwhile.
         </span>
       </div>
     </div>

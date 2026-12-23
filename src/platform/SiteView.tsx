@@ -1,4 +1,5 @@
-import { Suspense, lazy, useState } from "react";
+import { Lottie, PageLoader } from "@/components/lottie/Lottie";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { apiEnabled } from "@/api/client";
@@ -35,12 +36,17 @@ export function SiteView({
   const liveStore = isAdmin ? null : (publicStore.data ?? null);
   const store = liveStore ?? localStore;
   const [device, setDevice] = useState<Device>("desktop");
+  const adminTitle = isAdmin && store ? `${store.identity.name} · Admin` : null;
+  useEffect(() => {
+    if (adminTitle) document.title = adminTitle;
+  }, [adminTitle, splat]);
   if (!hydrated || (apiEnabled() && !isAdmin && publicStore.isPending))
-    return <div className="min-h-screen grid place-items-center muted">Loading your store…</div>;
+    return <PageLoader label="Loading your store…" />;
   if (!store) {
     return (
       <div className="min-h-screen grid place-items-center px-6 text-center">
         <div className="grid gap-4 justify-items-center">
+          <Lottie name="not-found" width={280} />
           <h1 className="display-font text-4xl">This store doesn’t exist in this browser</h1>
           <p className="muted max-w-md">
             Stores are saved locally in the browser that created them. Create a new one or open your
@@ -66,6 +72,19 @@ export function SiteView({
     if (!clean) void navigate({ to: "/site/$storeId", params: { storeId }, search });
     else void navigate({ to: "/site/$storeId/$", params: { storeId, _splat: clean }, search });
   };
+  // the admin has a browser tab of its own: the whole page, no studio bar and no browser frame
+  if (isAdmin)
+    return (
+      <div style={{ height: "100dvh" }}>
+        <Suspense fallback={<PageLoader className="h-full" label="Loading dashboard…" />}>
+          <AdminApp
+            storeId={storeId}
+            path={splat.replace(/^admin\/?/, "")}
+            onNavigate={(p) => go(p ? `admin/${p}` : "admin")}
+          />
+        </Suspense>
+      </div>
+    );
   return (
     <div
       className="grid gap-0 sv-wrap"
@@ -87,22 +106,21 @@ export function SiteView({
           <PlatformLogo compact />
         </div>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            className={`button button-sm ${!isAdmin ? "button-primary" : "button-outline"}`}
-            onClick={() => go("")}
-          >
+          <button type="button" className="button button-sm button-primary" onClick={() => go("")}>
             <ShoppingBag size={14} />
             Website
           </button>
-          <button
-            type="button"
-            className={`button button-sm ${isAdmin ? "button-primary" : "button-outline"}`}
-            onClick={() => go("admin")}
+          <Link
+            to="/site/$storeId/$"
+            params={{ storeId, _splat: "admin" }}
+            search={{ s: undefined }}
+            target="_blank"
+            rel="noopener"
+            className="button button-sm button-outline"
           >
             <LayoutDashboard size={14} />
             Admin
-          </button>
+          </Link>
         </div>
       </div>
       <div className="p-3 md:p-4 min-h-0 sv-pad">
@@ -110,43 +128,28 @@ export function SiteView({
           className="sv-bf"
           domain={store.domain.name}
           path={splat}
-          title={isAdmin ? `${store.identity.name} · Admin` : store.identity.name}
+          title={store.identity.name}
           favicon={store.identity.logoDataUrl}
           height="100%"
           device={device}
           onDevice={setDevice}
-          toolbar={!isAdmin}
         >
-          {isAdmin ? (
-            <Suspense
-              fallback={
-                <div className="grid h-full place-items-center muted">Loading dashboard…</div>
-              }
-            >
-              <AdminApp
-                storeId={storeId}
-                path={splat.replace(/^admin\/?/, "")}
-                onNavigate={(p) => go(p ? `admin/${p}` : "admin")}
-              />
-            </Suspense>
-          ) : (
-            <Storefront
-              store={store}
-              path={path}
-              onNavigate={go}
-              basePath={`/site/${storeId}/`}
-              live={
-                liveStore
-                  ? {
-                      onOrderPlaced: () =>
-                        void client.invalidateQueries({ queryKey: ["public", storeId, "store"] }),
-                    }
-                  : undefined
-              }
-              demoPill
-              manageHead={false}
-            />
-          )}
+          <Storefront
+            store={store}
+            path={path}
+            onNavigate={go}
+            basePath={`/site/${storeId}/`}
+            live={
+              liveStore
+                ? {
+                    onOrderPlaced: () =>
+                      void client.invalidateQueries({ queryKey: ["public", storeId, "store"] }),
+                  }
+                : undefined
+            }
+            demoPill
+            manageHead={false}
+          />
         </BrowserFrame>
       </div>
     </div>

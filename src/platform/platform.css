@@ -517,6 +517,102 @@
     display: inline-flex;
   }
 }
+/* Full-screen preview: the live store fills the window, the form docks beside it */
+.wz[data-full="true"] {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  background: var(--paper);
+}
+.wz[data-full="true"] .wz-top {
+  display: none;
+}
+.wz[data-full="true"] .wz-main {
+  grid-template-columns: 420px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0;
+  padding: 0;
+  min-height: 0;
+  align-items: stretch;
+}
+.wz[data-full="true"] .wz-form {
+  overflow: hidden auto;
+  padding: 24px 20px;
+  border-inline-end: 1px solid var(--border);
+}
+.wz[data-full="true"] .wz-preview {
+  position: static;
+  display: block;
+  height: 100%;
+  min-height: 0;
+}
+.wz[data-full="true"] .wz-preview .wz-prev-toggle {
+  display: none;
+}
+.wz[data-full="true"] .bf {
+  border: 0;
+  border-radius: 0;
+}
+.wz[data-full="true"][data-form="false"] .wz-main {
+  grid-template-columns: minmax(0, 1fr);
+}
+.wz[data-full="true"][data-form="false"] .wz-form {
+  display: none;
+}
+@media (max-width: 1000px) {
+  .wz[data-full="true"] .wz-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wz[data-full="true"][data-form="true"] .wz-preview {
+    display: none;
+  }
+}
+
+/* The owner's own business types */
+.ct-label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 650;
+  font-size: 13px;
+  min-width: 0;
+}
+.ct-label > span {
+  overflow-wrap: anywhere;
+}
+.ct-label svg {
+  flex: none;
+}
+.ct-card {
+  position: relative;
+  display: grid;
+}
+.ct-remove {
+  position: absolute;
+  top: 2px;
+  inset-inline-end: 2px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 99px;
+  background: transparent;
+  color: inherit;
+}
+.ct-remove:hover {
+  background: rgb(0 0 0 / 0.08);
+}
+.ct-add {
+  border-style: dashed;
+}
+.ct-form {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 14px;
+}
 .swatch-row {
   display: flex;
   height: 34px;

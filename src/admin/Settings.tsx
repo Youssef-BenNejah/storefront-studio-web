@@ -5,6 +5,7 @@ import { z } from "zod";
 import { useStudioStore } from "@/store/useStudioStore";
 import { apiEnabled } from "@/api/client";
 import { hashPassword, passwordStrength, verifyPassword } from "@/lib/auth/password";
+import { ENABLED_PAYMENT_METHODS, acceptedPayments, togglePayment } from "@/lib/data/payments";
 import { dnsRecords } from "@/lib/domain/validators";
 import { Confirm, F, PageHead, Pill, Skeleton, useLatency, type PageProps } from "./shared";
 import { ApiSettingsPage } from "./SettingsApi";
@@ -89,7 +90,7 @@ function LocalDomainPage({ store, storeId }: PageProps) {
             </thead>
             <tbody>
               {dnsRecords.map((r) => (
-                <tr key={r.type}>
+                <tr key={r.host}>
                   <td>
                     <b>{r.type}</b>
                   </td>
@@ -289,7 +290,7 @@ function LocalSettingsPage({ store, storeId, go }: PageProps) {
         <div className="ad-field">
           <span>Payment methods</span>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            {["Cash on delivery", "Card", "Bank transfer", "D17", "Flouci", "Konnect"].map((m) => (
+            {ENABLED_PAYMENT_METHODS.map((m) => (
               <button
                 key={m}
                 type="button"
@@ -300,7 +301,12 @@ function LocalSettingsPage({ store, storeId, go }: PageProps) {
                     ? { background: "var(--ad-accent)", color: "var(--ad-accent-fg)" }
                     : undefined
                 }
-                onClick={() => setS({ ...s, paymentMethods: toggle(s.paymentMethods, m) })}
+                onClick={() =>
+                  setS({
+                    ...s,
+                    paymentMethods: togglePayment(acceptedPayments(s.paymentMethods), m),
+                  })
+                }
               >
                 {m}
               </button>

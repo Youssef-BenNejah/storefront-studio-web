@@ -86,11 +86,11 @@ export function faqs(language: Language, name: string): Faq[] {
     ],
     [
       "Can I pay on delivery?",
-      "Yes. Cash on delivery is available on most orders, along with card and bank transfer.",
+      "Yes. You pay in cash when your order is delivered.",
       "Puis-je payer à la livraison ?",
-      "Oui, le paiement à la livraison est disponible, ainsi que la carte et le virement.",
+      "Oui, vous payez en espèces à la réception de votre commande.",
       "هل يمكن الدفع عند الاستلام؟",
-      "نعم، الدفع عند الاستلام متاح إضافة إلى البطاقة والتحويل البنكي.",
+      "نعم، تدفع نقدًا عند استلام طلبك.",
     ],
     [
       "What is your return policy?",

@@ -1,3 +1,4 @@
+import { ErrorLottie, Lottie, type LottieName } from "@/components/lottie/Lottie";
 import { useEffect, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import type { Store } from "@/types/store";
@@ -225,17 +226,21 @@ export function F({
   );
 }
 
+/** `art`: the drawing above the text; `null` for small panels. */
 export function Empty({
   title,
   text,
   action,
+  art = "empty-box",
 }: {
   title: string;
   text: string;
   action?: ReactNode;
+  art?: LottieName | null;
 }) {
   return (
     <div className="ad-empty">
+      {art === "error" ? <ErrorLottie /> : art ? <Lottie name={art} width={110} /> : null}
       <strong style={{ color: "var(--ad-text)" }}>{title}</strong>
       <span>{text}</span>
       {action}

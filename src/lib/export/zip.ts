@@ -24,7 +24,7 @@ Add these records at your registrar (${store.domain.registrar ?? "your DNS provi
 
 | Type | Host | Value |
 | ---- | ---- | ----- |
-${dnsRecords.map((r) => `| ${r.type} | ${r.host} | ${r.value} |`).join("\n")}
+${dnsRecords.map((r) => `| ${r.type} | ${r.host} | IP address of your host |`).join("\n")}
 
 DNS changes can take a few minutes up to 48 hours to propagate. Once the records resolve, your host issues an HTTPS certificate automatically.
 

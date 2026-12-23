@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { apiEnabled, request } from "./client";
 import type { BusinessType } from "@/types/store";
 import { businessTypes as localBusinessTypes } from "@/lib/data/catalogs";
+import { ENABLED_PAYMENT_METHODS } from "@/lib/data/payments";
 import { palettes as localPalettes, type Palette } from "@/lib/design/palettes";
 import { fontPairs as localFontPairs, type FontPair } from "@/lib/design/fonts";
 
@@ -164,28 +165,46 @@ export const useCurrencies = () =>
   useList(referenceExtraKeys.currencies, "/reference/currencies", mapCurrencies, localCurrencies);
 export const useRegistrars = () =>
   useList(referenceExtraKeys.registrars, "/reference/registrars", mapRegistrars, localRegistrars);
+const localPaymentMethods: PaymentMethodRef[] = ENABLED_PAYMENT_METHODS.map((id) => ({
+  id,
+  label: id,
+  online: false,
+}));
+/** Only the methods a store can use today; the server lists the others with `enabled: false`. */
+export const mapPaymentMethods = (rows: unknown): PaymentMethodRef[] =>
+  asRows(rows)
+    .filter((r) => typeof r["id"] === "string" && r["enabled"] !== false)
+    .map((r) => ({
+      id: r["id"] as string,
+      label: typeof r["label"] === "string" ? r["label"] : (r["id"] as string),
+      online: r["online"] === true,
+    }));
 export function usePaymentMethods(): PaymentMethodRef[] {
-  const local: PaymentMethodRef[] = [
-    "Cash on delivery",
-    "Card",
-    "Bank transfer",
-    "D17",
-    "Flouci",
-    "Konnect",
-  ].map((id) => ({ id, label: id, online: id !== "Cash on delivery" && id !== "Bank transfer" }));
   return useList(
     referenceExtraKeys.paymentMethods,
     "/reference/payment-methods",
-    (rows) =>
-      asRows(rows)
-        .filter((r) => typeof r["id"] === "string")
-        .map((r) => ({
-          id: r["id"] as string,
-          label: typeof r["label"] === "string" ? r["label"] : (r["id"] as string),
-          online: r["online"] === true,
-        })),
-    local,
+    mapPaymentMethods,
+    localPaymentMethods,
   );
+}
+
+/* ---------- DNS records an owner adds ---------- */
+import { dnsRecords } from "@/lib/domain/validators";
+
+export interface DnsSetup {
+  /** False until the platform's server address (SERVER_IP) is set: the values are placeholders. */
+  configured: boolean;
+  records: { type: string; host: string; value: string }[];
+}
+const localDnsSetup: DnsSetup = { configured: false, records: dnsRecords };
+export function useDnsSetup(): DnsSetup {
+  const q = useQuery({
+    queryKey: ["reference", "dns-records"] as const,
+    queryFn: () => request<DnsSetup>("/domains/dns-records"),
+    enabled: apiEnabled(),
+    staleTime: ONE_HOUR,
+  });
+  return q.data ?? localDnsSetup;
 }
 
 /* ---------- catalog seed (C-12) ---------- */

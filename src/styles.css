@@ -252,27 +252,8 @@ img {
   font-weight: 450;
 }
 .studio-logo-mark {
-  width: 30px;
-  height: 30px;
-  position: relative;
-  display: inline-block;
-  transform: rotate(-8deg);
-}
-.studio-logo-mark i {
-  position: absolute;
-  inset: 4px 10px 10px 4px;
-  border-radius: 3px 9px 3px 9px;
-  background: currentColor;
-}
-.studio-logo-mark i:nth-child(2) {
-  inset: 10px 4px 4px 10px;
-  background: var(--accent);
-  mix-blend-mode: multiply;
-}
-.studio-logo-mark i:nth-child(3) {
-  inset: 1px 14px 17px 12px;
-  background: var(--purple);
-  opacity: 0.8;
+  display: block;
+  flex: none;
 }
 
 .platform-nav {

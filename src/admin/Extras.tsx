@@ -32,7 +32,7 @@ import {
   type ImportResult,
 } from "@/api/extras";
 import { downloadBlob } from "@/lib/download";
-import { useCountries, useCurrencies } from "@/api/reference";
+import { useCountries, useCurrencies, usePaymentMethods } from "@/api/reference";
 import {
   Confirm,
   Empty,
@@ -552,6 +552,7 @@ export function ManualOrderModal({
     sort: "title",
   });
   const list: ApiProduct[] = products.data?.items ?? [];
+  const paymentMethods = usePaymentMethods().map((m) => m.id);
   const [f, setF] = useState({
     name: "",
     email: "",
@@ -687,7 +688,7 @@ export function ManualOrderModal({
             value={f.payment}
             onChange={(e) => set({ payment: e.target.value })}
           >
-            {["Cash on delivery", "Card", "Bank transfer"].map((m) => (
+            {paymentMethods.map((m) => (
               <option key={m}>{m}</option>
             ))}
           </select>

@@ -1,3 +1,4 @@
+import { Lottie } from "@/components/lottie/Lottie";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity as ActivityIcon,
@@ -336,6 +337,7 @@ export default function AdminApp({
         return (
           <div className="ad-page">
             <div className="ad-empty">
+              <Lottie name="not-found" width={240} />
               <b style={{ fontSize: 18, color: "var(--ad-text)" }}>Page not found</b>
               <button type="button" className="ad-btn primary" onClick={() => go("")}>
                 Back to overview

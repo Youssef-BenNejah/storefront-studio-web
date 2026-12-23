@@ -50,6 +50,7 @@ function Failed({ message, retry }: { message: string; retry: () => void }) {
   return (
     <div className="ad-page">
       <Empty
+        art="error"
         title="Couldn’t load this page"
         text={message}
         action={
@@ -616,6 +617,7 @@ export function Customers(props: PageProps & { sub: string }) {
           </table>
           {src.rows.length === 0 ? (
             <Empty
+              art={q ? "no-results" : "empty-box"}
               title={q ? "No customers match" : "No customers yet"}
               text={q ? "Try a different search." : "Customers appear after their first order."}
             />

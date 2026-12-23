@@ -143,7 +143,7 @@ function Users() {
       {list.isLoading ? (
         <Skeleton rows={3} />
       ) : !list.data?.items.length ? (
-        <Empty title="No users" text="Nothing matches." />
+        <Empty title="No users" text="Nothing matches." art="no-results" />
       ) : (
         <div className="ad-tablewrap">
           <table className="ad-table">
@@ -229,7 +229,7 @@ function Stores() {
       {list.isLoading ? (
         <Skeleton rows={3} />
       ) : !list.data?.items.length ? (
-        <Empty title="No stores" text="Nothing matches." />
+        <Empty title="No stores" text="Nothing matches." art="no-results" />
       ) : (
         <div className="ad-tablewrap">
           <table className="ad-table">
@@ -398,7 +398,7 @@ function Jobs() {
       {list.isLoading ? (
         <Skeleton rows={3} />
       ) : !list.data?.items.length ? (
-        <Empty title="No jobs" text="Nothing matches." />
+        <Empty title="No jobs" text="Nothing matches." art="no-results" />
       ) : (
         <div className="ad-tablewrap">
           <table className="ad-table">
@@ -466,7 +466,7 @@ function Domains() {
       {list.isLoading ? (
         <Skeleton rows={3} />
       ) : !list.data?.items.length ? (
-        <Empty title="No domains" text="Nothing matches." />
+        <Empty title="No domains" text="Nothing matches." art="no-results" />
       ) : (
         <div className="ad-tablewrap">
           <table className="ad-table">

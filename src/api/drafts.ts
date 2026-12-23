@@ -27,6 +27,22 @@ export function toDraftPayload(data: WizardData, step: number): Record<string, u
   };
 }
 
+/**
+ * Drafts saved before Tunisia became the default still carry the old sample contact details. When none of them was
+ * edited, they follow the new defaults; anything the owner changed is kept.
+ */
+function withCurrentDefaults(
+  identity: Partial<WizardData["identity"]>,
+  base: WizardData["identity"],
+): WizardData["identity"] {
+  const untouched =
+    identity.country === "France" &&
+    identity.currency === "USD" &&
+    identity.phone === "+33 1 84 80 20 20";
+  const { country, currency, phone } = base;
+  return { ...base, ...identity, ...(untouched ? { country, currency, phone } : {}) };
+}
+
 /** Rebuilds a complete `WizardData` from a (possibly partial) server draft. */
 export function fromDraftPayload(draft: ServerDraft): { data: WizardData; step: number } {
   const type = draft.identity?.businessType ?? "perfume-beauty";
@@ -37,7 +53,7 @@ export function fromDraftPayload(draft: ServerDraft): { data: WizardData; step: 
     step,
     data: {
       ...base,
-      ...(draft.identity ? { identity: { ...base.identity, ...draft.identity } } : {}),
+      ...(draft.identity ? { identity: withCurrentDefaults(draft.identity, base.identity) } : {}),
       ...(draft.domain ? { domain: { ...base.domain, ...draft.domain } } : {}),
       ...(draft.design ? { design: draft.design } : {}),
       admin: { ...base.admin, ...draft.admin, password: base.admin.password },
