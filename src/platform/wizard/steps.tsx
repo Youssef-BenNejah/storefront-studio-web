@@ -540,6 +540,7 @@ export function DomainStep({
   verified,
   setVerified,
 }: StepProps & { verified: boolean; setVerified: (v: boolean) => void }) {
+  const dns = useDnsSetup();
   const d = data.domain;
   const [check, setCheck] = useState<Check>({ state: "idle", message: "" });
   const [query, setQuery] = useState("");
@@ -753,8 +754,11 @@ export function DomainStep({
               </p>
             )}
             <p className="muted" style={{ fontSize: 13 }}>
-              You can do this now or later. Changes usually take a few minutes, sometimes up to 24
-              hours, and your store connects by itself once they are visible.
+              {dns.configured
+                ? "You can do this now or later."
+                : "Follow these steps once the server address appears above."}{" "}
+              Changes usually take a few minutes, sometimes up to 24 hours, and your store connects
+              by itself once they are visible.
             </p>
           </Panel>
         </>
@@ -918,40 +922,49 @@ function RecordTable({ copy, domain }: { copy: (t: string) => void; domain?: str
       {dns.configured ? null : (
         <p className="ui-badge warn" role="status" style={{ borderRadius: 12, marginBottom: 8 }}>
           <TriangleAlert size={14} />
-          The platform’s server address is not set yet, so don’t copy these values.
+          The server address isn’t available yet. Leave your DNS as it is for now.
         </p>
       )}
-      <table style={{ width: "100%", fontSize: 13, borderCollapse: "collapse" }}>
+      <table className="dns-table">
         <thead>
-          <tr style={{ textAlign: "start", color: "#777" }}>
-            <th style={{ padding: 6 }}>Type</th>
-            <th>Host</th>
-            <th>Value</th>
-            <th />
+          <tr>
+            <th scope="col">Type</th>
+            <th scope="col">Host</th>
+            <th scope="col">Value</th>
+            {dns.configured ? (
+              <th scope="col">
+                <span className="sr-only">Copy</span>
+              </th>
+            ) : null}
           </tr>
         </thead>
         <tbody>
           {dns.records.map((r) => (
-            <tr key={r.host} style={{ borderTop: "1px solid var(--border)" }}>
-              <td style={{ padding: 8 }}>
+            <tr key={r.host}>
+              <td>
                 <strong>{r.type}</strong>
               </td>
               <td className="ui-code">
                 {r.host}
                 {domain ? ` (${domain})` : ""}
               </td>
-              <td className="ui-code">{r.value}</td>
-              <td>
-                <button
-                  type="button"
-                  className="ui-copy"
-                  aria-label={`Copy the ${r.host} record value`}
-                  disabled={!dns.configured}
-                  onClick={() => copy(r.value)}
-                >
-                  <Copy size={11} style={{ display: "inline" }} /> Copy
-                </button>
-              </td>
+              {dns.configured ? (
+                <>
+                  <td className="ui-code">{r.value}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className="ui-copy"
+                      aria-label={`Copy the ${r.host} record value`}
+                      onClick={() => copy(r.value)}
+                    >
+                      <Copy size={11} style={{ display: "inline" }} /> Copy
+                    </button>
+                  </td>
+                </>
+              ) : (
+                <td className="muted">Not available yet</td>
+              )}
             </tr>
           ))}
         </tbody>

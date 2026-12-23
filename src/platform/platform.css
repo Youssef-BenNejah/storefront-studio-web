@@ -369,6 +369,27 @@
   font-size: 12.5px;
 }
 
+.dns-table {
+  width: 100%;
+  font-size: 13px;
+  border-collapse: collapse;
+}
+.dns-table th,
+.dns-table td {
+  padding: 8px;
+  text-align: start;
+  vertical-align: middle;
+}
+.dns-table th {
+  color: var(--muted-foreground);
+}
+.dns-table tbody tr {
+  border-top: 1px solid var(--border);
+}
+.dns-table td:has(.ui-copy) {
+  text-align: end;
+}
+
 /* Wizard */
 .wz {
   min-height: 100vh;
